@@ -34,36 +34,42 @@ namespace Neuralis
             if (skyCamera != null && skyCamera.clearFlags == CameraClearFlags.SolidColor)
                 skyCamera.backgroundColor = sky;
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = Color.Lerp(new Color(0.08f, 0.12f, 0.28f), new Color(0.42f, 0.56f, 0.82f), dayFactor);
-            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(0.05f, 0.06f, 0.1f), new Color(0.62f, 0.55f, 0.48f), dayFactor);
-            RenderSettings.ambientGroundColor = Color.Lerp(new Color(0.04f, 0.04f, 0.05f), new Color(0.32f, 0.3f, 0.26f), dayFactor);
+            RenderSettings.ambientSkyColor = Color.Lerp(new Color(0.10f, 0.16f, 0.38f), new Color(0.78f, 0.88f, 1.0f), dayFactor);
+            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(0.08f, 0.10f, 0.18f), new Color(0.90f, 0.88f, 0.82f), dayFactor);
+            RenderSettings.ambientGroundColor = Color.Lerp(new Color(0.05f, 0.05f, 0.07f), new Color(0.62f, 0.60f, 0.55f), dayFactor);
             RenderSettings.fog = true;
             RenderSettings.fogColor = night
-                ? new Color(0.05f, 0.09f, 0.22f)
-                : new Color(0.72f, 0.82f, 0.94f);
+                ? new Color(0.06f, 0.10f, 0.24f)
+                : new Color(0.82f, 0.90f, 0.97f);
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogStartDistance = night ? 40f : 95f;
-            RenderSettings.fogEndDistance = night ? 130f : 240f;
+            RenderSettings.fogStartDistance = night ? 45f : 180f;
+            RenderSettings.fogEndDistance = night ? 140f : 360f;
             var skybox = RenderSettings.skybox;
-            if (skybox != null && skybox.HasProperty("_Exposure"))
-                skybox.SetFloat("_Exposure", night ? 0.48f : 1.35f);
+            if (skybox != null && skybox.HasProperty("_Top"))
+            {
+                skybox.SetColor("_Top", night ? new Color(0.05f, 0.08f, 0.22f) : new Color(0.28f, 0.55f, 0.90f));
+                skybox.SetColor("_Horizon", night ? new Color(0.10f, 0.16f, 0.38f) : new Color(0.58f, 0.78f, 0.95f));
+                skybox.SetFloat("_Exposure", night ? 0.9f : 1.0f);
+            }
             if (skybox != null && skybox.HasProperty("_AtmosphereThickness"))
-                skybox.SetFloat("_AtmosphereThickness", night ? 0.28f : 0.16f);
+                skybox.SetFloat("_AtmosphereThickness", night ? 0.45f : 1.0f);
             if (skybox != null && skybox.HasProperty("_SkyTint"))
-                skybox.SetColor("_SkyTint", night ? new Color(0.12f, 0.22f, 0.55f) : new Color(0.42f, 0.62f, 0.95f));
+                skybox.SetColor("_SkyTint", night ? new Color(0.12f, 0.22f, 0.55f) : new Color(0.55f, 0.72f, 0.95f));
+            if (skybox != null && skybox.HasProperty("_Exposure") && !skybox.HasProperty("_Top"))
+                skybox.SetFloat("_Exposure", night ? 0.35f : 1.25f);
 
             foreach (var volume in FindObjectsByType<Volume>(FindObjectsSortMode.None))
             {
                 if (volume.sharedProfile == null || !volume.sharedProfile.TryGet<ColorAdjustments>(out var colorAdj)) continue;
-                colorAdj.postExposure.Override(night ? -0.85f : -0.32f);
-                colorAdj.contrast.Override(night ? 22f : 18f);
-                colorAdj.saturation.Override(night ? 12f : 16f);
-                colorAdj.colorFilter.Override(night ? new Color(0.72f, 0.8f, 1f) : new Color(1f, 0.96f, 0.9f));
+                colorAdj.postExposure.Override(night ? -0.55f : 0.08f);
+                colorAdj.contrast.Override(night ? 18f : 8f);
+                colorAdj.saturation.Override(night ? 10f : 8f);
+                colorAdj.colorFilter.Override(night ? new Color(0.72f, 0.8f, 1f) : Color.white);
             }
 
             if (sun != null)
             {
-                sun.intensity = night ? 0f : 2.05f;
+                sun.intensity = night ? 0f : 1.7f;
                 sun.color = night ? Color.black : new Color(1f, 0.93f, 0.82f);
                 sun.shadows = LightShadows.Soft;
                 sun.shadowStrength = night ? 0f : 0.92f;

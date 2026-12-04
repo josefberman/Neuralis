@@ -7,6 +7,8 @@ Shader "Neuralis/BuildingTwoTone"
         _RoofColor ("Roof", Color) = (0.86, 0.48, 0.56, 1)
         _RoofLine ("Roof Line", Float) = 2.2
         _UseTexture ("Use Texture", Float) = 1
+        _Night ("Night", Float) = 0
+        _WindowGlow ("Window Glow", Color) = (1, 0.72, 0.32, 1)
     }
     SubShader
     {
@@ -31,6 +33,8 @@ Shader "Neuralis/BuildingTwoTone"
             float4 _RoofColor;
             float _RoofLine;
             float _UseTexture;
+            float _Night;
+            float4 _WindowGlow;
 
             struct Attr
             {
@@ -79,6 +83,8 @@ Shader "Neuralis/BuildingTwoTone"
                 float3 albedo = lerp(_WallColor.rgb, _RoofColor.rgb, saturate(roof));
                 if (isDark > 0.5)
                     albedo = lerp(tex, float3(0.28, 0.40, 0.52), 0.55);
+                if (_Night > 0.5 && isDark > 0.5 && i.positionWS.y < _RoofLine - 0.45 && abs(n.y) < 0.22 && chroma < 0.12)
+                    return half4(_WindowGlow.rgb * 1.6, 1);
                 float ndl = saturate(dot(n, light.direction));
                 float3 sh = SampleSH(n);
                 float3 color = albedo * (sh + light.color * ndl * light.shadowAttenuation);

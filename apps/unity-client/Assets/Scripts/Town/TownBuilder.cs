@@ -78,6 +78,11 @@ namespace Neuralis
             var glow = night ? VillageLook.WindowNight : VillageLook.WindowGlass;
             foreach (var r in _root.GetComponentsInChildren<Renderer>())
             {
+                if (r.sharedMaterial != null && r.sharedMaterial.HasProperty("_Night"))
+                {
+                    r.material.SetFloat("_Night", night ? 1f : 0f);
+                    r.material.SetColor("_WindowGlow", VillageLook.WindowNight);
+                }
                 var n = r.name.ToLowerInvariant();
                 if (!(n.Contains("glass") || n.Contains("window") || n.Contains("head"))) continue;
                 r.material.color = glow;
@@ -91,6 +96,10 @@ namespace Neuralis
                     if (night) r.material.EnableKeyword("_EMISSION");
                     else r.material.DisableKeyword("_EMISSION");
                 }
+            }
+            foreach (Transform t in _root.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name == "Cloud") t.gameObject.SetActive(!night);
             }
             foreach (var l in _lamps)
             {
@@ -151,8 +160,9 @@ namespace Neuralis
 
             // Thin box so the top face always receives lighting (quads were backface-culled).
             var inner = 15f * TownCoords.TileSize;
-            VillageLook.Box("Cobble", new Vector3(inner, 0.05f, inner), _cobbleMat, ground,
+            var cobble = VillageLook.Box("Cobble", new Vector3(inner, 0.05f, inner), _cobbleMat, ground,
                 new Vector3(gw * 0.5f, 0.02f, gh * 0.5f));
+            VillageLook.NoShadow(cobble);
 
             for (var y = 0; y < map.height; y++)
             {
@@ -205,7 +215,7 @@ namespace Neuralis
                 StylizedKit.BannerPole(_root, plaza + new Vector3(6.4f, 0f, 5.5f));
             if (PackKit.Banner(_root, plaza + new Vector3(-5.8f, 0f, 10.2f)) == null)
                 StylizedKit.BannerPole(_root, plaza + new Vector3(-5.8f, 0f, 10.2f));
-            StylizedKit.Cart(_root, plaza + new Vector3(7.8f, 0f, -2.2f), Quaternion.Euler(0f, 40f, 0f));
+            StylizedKit.Cart(_root, plaza + new Vector3(10.6f, 0f, 6.8f), Quaternion.Euler(0f, -25f, 0f));
             StylizedKit.FlowerPatch(_root, plaza + new Vector3(-6.8f, 0f, 2.4f));
             StylizedKit.FlowerPatch(_root, plaza + new Vector3(4.8f, 0f, -5.2f));
             StylizedKit.FlowerPatch(_root, plaza + new Vector3(5.4f, 0f, 8.6f));
@@ -219,11 +229,11 @@ namespace Neuralis
             var gatePos = TownCoords.TileWorld(9, 15);
             StylizedKit.GateArch(_root, gatePos, Quaternion.identity);
 
-            StylizedKit.Cloud(_root, new Vector3(22f, 16f, 92f), 9.5f);
-            StylizedKit.Cloud(_root, new Vector3(48f, 18f, 98f), 8.0f);
-            StylizedKit.Cloud(_root, new Vector3(8f, 14f, 86f), 7.2f);
-            StylizedKit.Cloud(_root, new Vector3(62f, 17f, 88f), 6.5f);
-            StylizedKit.Cloud(_root, new Vector3(36f, 20f, 104f), 10.0f);
+            StylizedKit.Cloud(_root, new Vector3(26f, 8.4f, 68f), 2.2f);
+            StylizedKit.Cloud(_root, new Vector3(44f, 8.8f, 72f), 1.9f);
+            StylizedKit.Cloud(_root, new Vector3(16f, 8.0f, 66f), 1.7f);
+            StylizedKit.Cloud(_root, new Vector3(36f, 9.2f, 76f), 2.4f);
+            StylizedKit.Cloud(_root, new Vector3(52f, 8.2f, 70f), 1.8f);
         }
 
         void DressStreetFillers()

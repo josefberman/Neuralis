@@ -60,21 +60,29 @@ namespace Neuralis.Editor
 
             app.Clock.Apply(10 * 60f);
             app.Town.SetNightWindows(false);
-            iso.SetView(new Vector3(38f, 0f, 46.5f), -78f * Mathf.Deg2Rad, 24f, 14f);
+            iso.SetView(new Vector3(38f, 1.4f, 46.5f), -78f * Mathf.Deg2Rad, 24f, 12.5f);
+            iso.EnsureCamera();
+            var warm = iso.CameraComponent;
+            if (warm != null)
+            {
+                SampleMotion();
+                warm.Render();
+                warm.Render();
+            }
             Write(iso, Path.Combine(dir, "day-overview.png"));
 
-            iso.SetView(new Vector3(38f, 0f, 46f), -72f * Mathf.Deg2Rad, 17.5f, 8.8f);
+            iso.SetView(new Vector3(38f, 0.7f, 46f), -72f * Mathf.Deg2Rad, 17.8f, 8.2f);
             Write(iso, Path.Combine(dir, "street-toward-gate.png"));
 
-            iso.SetView(new Vector3(38f, 0f, 38.2f), -32f * Mathf.Deg2Rad, 12.5f, 12.5f);
+            iso.SetView(new Vector3(38f, 0.6f, 38.2f), -32f * Mathf.Deg2Rad, 12.5f, 12f);
             Write(iso, Path.Combine(dir, "closeup-fountain.png"));
 
-            iso.SetView(new Vector3(42f, 0f, 42.5f), -38f * Mathf.Deg2Rad, 13.5f, 11f);
+            iso.SetView(new Vector3(32.5f, 0.5f, 42.5f), 22f * Mathf.Deg2Rad, 12f, 9.5f);
             Write(iso, Path.Combine(dir, "closeup-houses.png"));
 
             app.Clock.Apply(21 * 60f + 20f);
             app.Town.SetNightWindows(true);
-            iso.SetView(new Vector3(38f, 0f, 46f), -72f * Mathf.Deg2Rad, 17.5f, 8.8f);
+            iso.SetView(new Vector3(38f, 0.7f, 46f), -72f * Mathf.Deg2Rad, 17.8f, 8.2f);
             Write(iso, Path.Combine(dir, "night.png"));
 
             Debug.Log("CaptureShots wrote " + dir);
@@ -82,6 +90,25 @@ namespace Neuralis.Editor
         }
 
         public static void Grab() => Run();
+
+        static void SampleMotion()
+        {
+            foreach (var view in UnityEngine.Object.FindObjectsByType<ResidentView>(FindObjectsSortMode.None))
+                view.SampleNow(0.4f);
+            foreach (var anim in UnityEngine.Object.FindObjectsByType<Animator>(FindObjectsSortMode.None))
+            {
+                anim.enabled = true;
+                anim.Update(0.4f);
+            }
+            foreach (var player in UnityEngine.Object.FindObjectsByType<Animation>(FindObjectsSortMode.None))
+            {
+                if (player.clip == null) continue;
+                player.Play();
+                var state = player[player.clip.name];
+                if (state != null) state.time = 0.28f;
+                player.Sample();
+            }
+        }
 
         static void HideHud()
         {
@@ -97,11 +124,11 @@ namespace Neuralis.Editor
             if (world.residents == null) return world;
             var spots = new[]
             {
-                new Vec2 { x = 8.15f, y = 10.8f },
-                new Vec2 { x = 10.45f, y = 10.5f },
-                new Vec2 { x = 8.5f, y = 8.15f },
-                new Vec2 { x = 10.7f, y = 8.35f },
-                new Vec2 { x = 9.2f, y = 12.15f },
+                new Vec2 { x = 8.35f, y = 11.15f },
+                new Vec2 { x = 10.4f, y = 10.85f },
+                new Vec2 { x = 7.85f, y = 10.25f },
+                new Vec2 { x = 10.55f, y = 10.35f },
+                new Vec2 { x = 9.15f, y = 12.2f },
             };
             var i = 0;
             foreach (var r in world.residents)
@@ -141,6 +168,7 @@ namespace Neuralis.Editor
                 return;
             }
 
+            SampleMotion();
             cam.enabled = true;
             cam.tag = "MainCamera";
             cam.allowHDR = true;

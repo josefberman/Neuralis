@@ -16,6 +16,7 @@ if [[ -z "${EDITOR_BIN}" ]]; then
 fi
 
 mkdir -p /opt/cursor/artifacts "${ROOT}/Shots"
+bash "${ROOT}/scripts/fetch-vendor.sh"
 
 xvfb-run -a -s "-screen 0 1600x1000x24" "${EDITOR_BIN}" \
   -batchmode \

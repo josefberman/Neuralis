@@ -67,8 +67,11 @@ namespace Neuralis.Editor
                 Debug.LogWarning("ThirdParty not found at " + src);
                 return;
             }
-            if (!Directory.Exists(dest))
+            var sentinel = Path.Combine(dest, "KayKitMedievalHexagon");
+            if (!Directory.Exists(dest) || !Directory.Exists(sentinel))
             {
+                if (Directory.Exists(dest) && !Directory.Exists(sentinel))
+                    FileUtil.DeleteFileOrDirectory(dest);
                 FileUtil.CopyFileOrDirectory(src, dest);
                 Debug.Log("Copied ThirdParty → Assets/Vendor");
             }

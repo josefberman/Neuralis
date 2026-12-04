@@ -1,13 +1,15 @@
 using System.Collections.Generic;
 using UnityEngine;
+#if UNITY_EDITOR
+using UnityEditor;
+#endif
 
 namespace Neuralis
 {
     public class ResidentView : MonoBehaviour
     {
-        [Tooltip("KayKit adventurers are dungeon-scale; ~0.35–0.45 reads as 1/3 of a 2-storey house.")]
-        public float residentScale = 0.22f;
-        public float proceduralScale = 0.48f;
+        [Tooltip("World height of a standing resident, in metres.")]
+        public float residentHeight = 1.72f;
         public GameObject[] characterPrefabs;
         public Font labelFont;
 
@@ -40,26 +42,26 @@ namespace Neuralis
 
                 actor.go.SetActive(true);
                 var dest = TownCoords.ResidentWorld(r.position);
+                dest.y = actor.go.transform.position.y;
                 actor.go.transform.position = Vector3.Lerp(actor.go.transform.position, dest, 0.35f);
                 actor.go.transform.rotation = Quaternion.Slerp(
                     actor.go.transform.rotation,
                     Quaternion.Euler(0f, r.heading * Mathf.Rad2Deg, 0f),
                     0.25f);
-                if (actor.walk != null) actor.walk.walking = r.activity == "walking";
                 if (actor.animator != null)
                 {
                     var walking = r.activity == "walking";
-                    actor.animator.speed = walking ? 1f : 0.85f;
+                    actor.animator.speed = walking ? 1f : 0.9f;
+                    PlayClip(actor.animator, walking ? "Walk" : "Idle");
                 }
-                if (actor.label != null && cam != null)
-                    actor.label.transform.rotation = cam.transform.rotation;
             }
 
             var drop = new List<string>();
             foreach (var kv in _actors)
             {
                 if (seen.Contains(kv.Key)) continue;
-                Destroy(kv.Value.go);
+                if (Application.isPlaying) Destroy(kv.Value.go);
+                else DestroyImmediate(kv.Value.go);
                 drop.Add(kv.Key);
             }
             foreach (var id in drop) _actors.Remove(id);
@@ -71,13 +73,23 @@ namespace Neuralis
             actor.SetSpeech(text);
         }
 
+        public void SampleNow(float seconds)
+        {
+            foreach (var a in _actors.Values)
+            {
+                if (a.animator != null) a.animator.Update(seconds);
+                if (a.clip != null) a.clip.SampleAnimation(a.go, 0.28f);
+                GroundFeet(a.go);
+            }
+        }
+
         void WirePrefabs()
         {
             if (_wired) return;
             _wired = true;
             if (characterPrefabs != null && characterPrefabs.Length > 0) return;
             var list = new List<GameObject>();
-            foreach (var name in new[] { "Mage" })
+            foreach (var name in new[] { "Knight", "Barbarian", "Mage", "Rogue" })
             {
                 var go = VendorLoader.Model(name + ".glb") ?? VendorLoader.Model(name);
                 if (go != null) list.Add(go);
@@ -87,56 +99,70 @@ namespace Neuralis
 
         ResidentActor Spawn(Resident r)
         {
-            GameObject go;
             var prefab = PickPrefab(r.id);
-            var color = TownCoords.ParseHex(r.color, Color.magenta);
-            var useHero = prefab != null && Mathf.Abs(r.id.GetHashCode()) % 2 == 0;
-            if (useHero)
+            GameObject go;
+            AnimationClip poseClip = null;
+            if (prefab != null)
             {
                 go = Instantiate(prefab, TownCoords.ResidentWorld(r.position), Quaternion.identity, _root);
-                go.transform.localScale = Vector3.one * residentScale;
                 VillageLook.EnableShadows(go);
                 StripWeapons(go);
+                VillageLook.Recolor(go, TintFor(prefab.name), 0.62f);
                 var anim = go.GetComponentInChildren<Animator>();
-                if (anim != null)
-                {
-                    foreach (var clip in new[] { "Idle", "idle", "Idle_A", "Walking", "Walk" })
-                    {
-                        if (HasState(anim, clip))
-                        {
-                            anim.Play(clip);
-                            break;
-                        }
-                    }
-                }
+                var want = r.activity == "walking" ? "Walk" : "Idle";
+                PlayClip(anim, want);
+                poseClip = FindAdventurerClip(want) ?? FindAdventurerClip("Idle");
+                if (poseClip != null) poseClip.SampleAnimation(go, 0.28f);
+                FitGrounded(go, residentHeight);
             }
             else
             {
+                var color = TownCoords.ParseHex(r.color, new Color(0.55f, 0.62f, 0.85f));
                 go = StylizedKit.Humanoid(_root, TownCoords.ResidentWorld(r.position), color, r.name);
-                go.transform.localScale = Vector3.one * proceduralScale;
+                FitGrounded(go, residentHeight);
             }
 
             go.name = r.name;
-
-            var labelGo = new GameObject("Name");
-            labelGo.transform.SetParent(go.transform, false);
-            labelGo.transform.localPosition = new Vector3(0f, 2.4f, 0f);
-            var text = labelGo.AddComponent<TextMesh>();
-            text.text = r.name;
-            text.fontSize = 32;
-            text.characterSize = 0.12f;
-            text.anchor = TextAnchor.LowerCenter;
-            text.alignment = TextAlignment.Center;
-            text.color = new Color(0.16f, 0.14f, 0.22f);
-            if (labelFont != null) text.font = labelFont;
-
             return new ResidentActor
             {
                 go = go,
-                label = labelGo,
-                walk = go.GetComponent<WalkCycle>(),
                 animator = go.GetComponentInChildren<Animator>(),
+                clip = poseClip,
             };
+        }
+
+        static void FitGrounded(GameObject go, float targetHeight)
+        {
+            var rs = go.GetComponentsInChildren<Renderer>();
+            if (rs.Length == 0) return;
+            var b = rs[0].bounds;
+            for (var i = 1; i < rs.Length; i++) b.Encapsulate(rs[i].bounds);
+            if (b.size.y > 0.05f)
+                go.transform.localScale *= targetHeight / b.size.y;
+            rs = go.GetComponentsInChildren<Renderer>();
+            b = rs[0].bounds;
+            for (var i = 1; i < rs.Length; i++) b.Encapsulate(rs[i].bounds);
+            GroundFeet(go);
+        }
+
+        static void GroundFeet(GameObject go)
+        {
+            var rs = go.GetComponentsInChildren<Renderer>();
+            if (rs.Length == 0) return;
+            var b = rs[0].bounds;
+            for (var i = 1; i < rs.Length; i++) b.Encapsulate(rs[i].bounds);
+            var p = go.transform.position;
+            p.y += -b.min.y;
+            go.transform.position = p;
+        }
+
+        static Color TintFor(string prefabName)
+        {
+            var n = prefabName.ToLowerInvariant();
+            if (n.Contains("knight")) return new Color(0.55f, 0.62f, 0.88f);
+            if (n.Contains("barb")) return new Color(0.86f, 0.48f, 0.32f);
+            if (n.Contains("mage")) return new Color(0.42f, 0.72f, 0.52f);
+            return new Color(0.78f, 0.42f, 0.55f);
         }
 
         static void StripWeapons(GameObject go)
@@ -148,35 +174,73 @@ namespace Neuralis
                 if (n.Contains("sword") || n.Contains("bow") || n.Contains("crossbow") || n.Contains("axe")
                     || n.Contains("shield") || n.Contains("weapon") || n.Contains("quiver") || n.Contains("arrow")
                     || n.Contains("dagger") || n.Contains("spear") || n.Contains("hammer") || n.Contains("staff")
-                    || n.Contains("mace") || n.Contains("wand"))
+                    || n.Contains("mace") || n.Contains("wand") || n.Contains("scabbard"))
                     t.gameObject.SetActive(false);
             }
         }
 
-        static bool HasState(Animator anim, string name)
+        static AnimationClip FindAdventurerClip(string want)
         {
-            if (anim.runtimeAnimatorController == null) return false;
+#if UNITY_EDITOR
+            var wantL = want.ToLowerInvariant();
+            foreach (var guid in AssetDatabase.FindAssets("t:AnimationClip"))
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guid);
+                if (path.IndexOf("KayKitAdventurers", System.StringComparison.OrdinalIgnoreCase) < 0)
+                    continue;
+                foreach (var obj in AssetDatabase.LoadAllAssetsAtPath(path))
+                {
+                    if (obj is not AnimationClip clip || clip.name.StartsWith("__preview", System.StringComparison.Ordinal))
+                        continue;
+                    var n = clip.name.ToLowerInvariant();
+                    if (n.Contains("attack") || n.Contains("chop") || n.Contains("slash") || n.Contains("death")
+                        || n.Contains("hit") || n.Contains("spell"))
+                        continue;
+                    if (n.Contains(wantL) || (wantL == "idle" && n.Contains("idle"))
+                        || (wantL == "walk" && (n.Contains("walk") || n.Contains("run"))))
+                        return clip;
+                }
+            }
+#endif
+            return null;
+        }
+
+        static void PlayClip(Animator anim, string want)
+        {
+            if (anim == null) return;
+            if (anim.runtimeAnimatorController == null)
+            {
+                anim.enabled = true;
+                return;
+            }
             foreach (var clip in anim.runtimeAnimatorController.animationClips)
             {
-                if (clip != null && clip.name.IndexOf(name, System.StringComparison.OrdinalIgnoreCase) >= 0)
-                    return true;
+                if (clip == null) continue;
+                if (clip.name.IndexOf(want, System.StringComparison.OrdinalIgnoreCase) < 0
+                    && !(want == "Idle" && clip.name.IndexOf("idle", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    && !(want == "Walk" && (clip.name.IndexOf("walk", System.StringComparison.OrdinalIgnoreCase) >= 0
+                                            || clip.name.IndexOf("run", System.StringComparison.OrdinalIgnoreCase) >= 0)))
+                    continue;
+                anim.Play(clip.name, 0, 0.15f);
+                return;
             }
-            return false;
+            anim.Play(0, 0, 0.2f);
         }
+
+        int _spawn;
 
         GameObject PickPrefab(string id)
         {
             if (characterPrefabs == null || characterPrefabs.Length == 0) return null;
-            var i = Mathf.Abs(id.GetHashCode()) % characterPrefabs.Length;
+            var i = _spawn++ % characterPrefabs.Length;
             return characterPrefabs[i];
         }
 
         class ResidentActor
         {
             public GameObject go;
-            public GameObject label;
-            public WalkCycle walk;
             public Animator animator;
+            public AnimationClip clip;
             GameObject _speech;
             float _until;
 
@@ -186,7 +250,7 @@ namespace Neuralis
                 {
                     _speech = new GameObject("Speech");
                     _speech.transform.SetParent(go.transform, false);
-                    _speech.transform.localPosition = new Vector3(0f, 3.1f, 0f);
+                    _speech.transform.localPosition = new Vector3(0f, 2.2f, 0f);
                     var tm = _speech.AddComponent<TextMesh>();
                     tm.fontSize = 28;
                     tm.characterSize = 0.1f;

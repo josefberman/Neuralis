@@ -149,11 +149,11 @@ namespace Neuralis
 
             VillageLook.Cylinder("Plinth", 3.15f, 0.18f, stone, root.transform, new Vector3(0f, 0.09f, 0f));
             VillageLook.Cylinder("Basin", 2.65f, 0.48f, stone, root.transform, new Vector3(0f, 0.33f, 0f));
-            VillageLook.Cylinder("WaterOuter", 2.48f, 0.07f, water, root.transform, new Vector3(0f, 0.61f, 0f));
+            VillageLook.NoShadow(VillageLook.Cylinder("WaterOuter", 2.48f, 0.07f, water, root.transform, new Vector3(0f, 0.61f, 0f)));
             LipRing(root.transform, 2.58f, 0.16f, 0.1f, 0.62f, VillageLook.Flat(VillageLook.CreamShadow, 0.12f), "Rim");
             VillageLook.Cylinder("Inner", 0.95f, 0.72f, stone, root.transform, new Vector3(0f, 0.7f, 0f));
             VillageLook.Cylinder("Bowl", 1.28f, 0.16f, stone, root.transform, new Vector3(0f, 1.10f, 0f));
-            VillageLook.Cylinder("WaterInner", 1.16f, 0.06f, water, root.transform, new Vector3(0f, 1.22f, 0f));
+            VillageLook.NoShadow(VillageLook.Cylinder("WaterInner", 1.16f, 0.06f, water, root.transform, new Vector3(0f, 1.22f, 0f)));
             LipRing(root.transform, 1.24f, 0.14f, 0.08f, 1.22f, VillageLook.Flat(VillageLook.CreamShadow, 0.12f), "BowlRim");
 
             CubeTree(root.transform, new Vector3(0f, 1.12f, 0f), 1.05f);
@@ -212,19 +212,23 @@ namespace Neuralis
             var root = new GameObject("Cloud");
             root.transform.SetParent(parent, false);
             root.transform.position = pos;
-            root.transform.localScale = Vector3.one * scale;
-            var unlit = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
-            var mat = unlit != null ? new Material(unlit) { color = VillageLook.Cloud } : VillageLook.Lit(VillageLook.Cloud, 0.02f);
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", VillageLook.Cloud);
-            if (mat.HasProperty("_EmissionColor"))
+            var shader = Shader.Find("Neuralis/CloudPuff");
+            var mat = shader != null ? new Material(shader) : VillageLook.Lit(VillageLook.Cloud, 0.02f);
+            mat.SetColor("_BaseColor", new Color(0.97f, 0.99f, 1f, 1f));
+            mat.color = VillageLook.Cloud;
+            if (shader == null)
+                mat = VillageLook.Lit(new Color(0.94f, 0.97f, 1f), 0.04f);
+            var n = 8;
+            for (var i = 0; i < n; i++)
             {
-                mat.EnableKeyword("_EMISSION");
-                mat.SetColor("_EmissionColor", VillageLook.Cloud);
+                var h = Hash(i * 17.3f + pos.x);
+                var h2 = Hash(i * 9.1f + pos.z);
+                var h3 = Hash(i * 5.7f + scale);
+                var local = new Vector3((h - 0.5f) * 2.4f, (h2 - 0.45f) * 0.7f, (h3 - 0.5f) * 1.2f);
+                var d = 0.7f + h * 0.7f;
+                VillageLook.Sphere($"Puff_{i}", d, mat, root.transform, local);
             }
-            VillageLook.Sphere("A", 2.4f, mat, root.transform, Vector3.zero);
-            VillageLook.Sphere("B", 1.8f, mat, root.transform, new Vector3(1.4f, 0.15f, 0.2f));
-            VillageLook.Sphere("C", 1.6f, mat, root.transform, new Vector3(-1.2f, 0.1f, -0.15f));
-            root.transform.localScale = new Vector3(scale, scale * 0.55f, scale * 0.78f);
+            root.transform.localScale = new Vector3(scale, scale * 0.82f, scale);
             foreach (var r in root.GetComponentsInChildren<Renderer>())
             {
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -306,12 +310,19 @@ namespace Neuralis
             var wall = VillageLook.Flat(VillageLook.WallTan);
             var deep = VillageLook.Flat(VillageLook.WallTanDeep);
             var plaster = VillageLook.Flat(VillageLook.Cream);
-            VillageLook.MeshObject("Arch", VillageLook.ArchWall(6.4f, 4.7f, 2.0f, 3.3f, 3.7f), plaster,
-                root.transform, Vector3.zero, Quaternion.identity);
-            VillageLook.Box("BeltL", new Vector3(1.45f, 0.42f, 2.02f), deep, root.transform, new Vector3(-2.25f, 1.15f, 0f));
-            VillageLook.Box("BeltR", new Vector3(1.45f, 0.42f, 2.02f), deep, root.transform, new Vector3(2.25f, 1.15f, 0f));
-            CrenellatedTower(root.transform, new Vector3(-3.7f, 0f, 0f), 1.5f, 5.4f, wall, deep);
-            CrenellatedTower(root.transform, new Vector3(3.7f, 0f, 0f), 1.5f, 5.05f, wall, deep);
+            VillageLook.MeshObject("ArchFront", VillageLook.ArchWall(6.4f, 5.1f, 0.95f, 3.35f, 3.85f), plaster,
+                root.transform, new Vector3(0f, 0f, 1.15f), Quaternion.identity);
+            VillageLook.MeshObject("ArchBack", VillageLook.ArchWall(6.4f, 5.1f, 0.95f, 3.35f, 3.85f), plaster,
+                root.transform, new Vector3(0f, 0f, -1.15f), Quaternion.identity);
+            VillageLook.Box("Soffit", new Vector3(3.5f, 0.22f, 2.3f), plaster, root.transform, new Vector3(0f, 3.7f, 0f));
+            VillageLook.Box("BeltL", new Vector3(1.5f, 0.42f, 2.3f), deep, root.transform, new Vector3(-2.35f, 1.2f, 0f));
+            VillageLook.Box("BeltR", new Vector3(1.5f, 0.42f, 2.3f), deep, root.transform, new Vector3(2.35f, 1.2f, 0f));
+            PackKit.GateTowers(root.transform);
+            if (root.transform.Find("PackTowerL") == null && root.transform.Find("BaseL") == null)
+            {
+                CrenellatedTower(root.transform, new Vector3(-3.95f, 0f, 0f), 1.6f, 5.7f, wall, deep);
+                CrenellatedTower(root.transform, new Vector3(3.95f, 0f, 0f), 1.6f, 5.35f, wall, deep);
+            }
             return root;
         }
 
@@ -360,7 +371,7 @@ namespace Neuralis
             head.transform.localPosition = new Vector3(0f, 1.48f, 0f);
             head.transform.localScale = Vector3.one * 0.32f;
             head.GetComponent<Renderer>().sharedMaterial = skin;
-            Object.Destroy(head.GetComponent<Collider>());
+            VillageLook.DropCollider(head);
             VillageLook.Box("ArmL", new Vector3(0.12f, 0.48f, 0.12f), cloth, root.transform, new Vector3(-0.3f, 1.0f, 0f));
             VillageLook.Box("ArmR", new Vector3(0.12f, 0.48f, 0.12f), cloth, root.transform, new Vector3(0.3f, 1.0f, 0f));
             VillageLook.Box("LegL", new Vector3(0.14f, 0.62f, 0.14f), dark, root.transform, new Vector3(-0.12f, 0.32f, 0f));

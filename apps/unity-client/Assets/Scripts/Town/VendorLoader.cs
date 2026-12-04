@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 #if UNITY_EDITOR
@@ -57,14 +58,18 @@ namespace Neuralis
 
         static void StripHexTile(GameObject go)
         {
+            var drop = new List<GameObject>();
             foreach (var t in go.GetComponentsInChildren<Transform>(true))
             {
+                if (t == go.transform) continue;
                 var n = t.name.ToLowerInvariant();
-                if (n.Contains("hex_") || n.Contains("hexagon") && t != go.transform)
-                {
-                    var r = t.GetComponent<Renderer>();
-                    if (r != null) r.enabled = false;
-                }
+                if (n.Contains("hex") || n.Contains("tile_base") || n.Contains("base_tile"))
+                    drop.Add(t.gameObject);
+            }
+            foreach (var d in drop)
+            {
+                if (Application.isPlaying) Object.Destroy(d);
+                else Object.DestroyImmediate(d);
             }
         }
 

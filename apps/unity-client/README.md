@@ -4,27 +4,7 @@ URP viewer for the existing Neuralis Node server. The simulation, SQLite store, 
 
 ## Status
 
-Unity 6 LTS (`6000.3.30f1`) **is installed on the cloud VM**, and a 3D URP project (SSAO renderer feature, bloom / ACES volume, soft shadows) is checked in. **Personal license activation failed** (see below), so this agent could not import vendor meshes or capture screenshots.
-
-### License failure (this run)
-
-`UNITY_EMAIL` and `UNITY_PASSWORD` were present (email 17 chars with `@`, password 16 chars). They were **not** printed.
-
-1. `unity install 6000.3.30f1 --headless` is not valid on Linux: *“Unity 6000.3.30f1 has no headless Editor for this platform.”* The regular Linux editor installs and is driven with `xvfb-run`.
-2. Editor batch login (`-username` / `-password`) called `https://core.cloud.unity3d.com/api/login` and got **HTTP 401** — `UnityConnectLoginRequest: Failed to login - please check your username or password` (3 attempts).
-3. `unity auth login` is **browser OAuth only** (no email/password flags; service-account keys cannot activate licenses). Non-interactive run: *Sign-in cancelled.*
-4. `unity license activate --personal` then: *Sign in with unity auth login…*
-5. `unity projects create` / Editor batchmode: **exit 198** (licensing failure). No Play Mode, no shots.
-
-This matches a Unity ID with **2FA**, a **browser-only** login, or a password the old Connect API rejects.
-
-**What Josef should provide**
-
-- A `Unity_lic.ulf` from Hub → Licenses → Add Personal on any signed-in machine, set as cloud secret **`UNITY_LICENSE`** (file contents or path), **or**
-- Confirm the Unity ID email/password work without 2FA for the legacy Connect login, **or**
-- Open this project locally in a licensed Unity 6 LTS editor.
-
-Then: `bash apps/unity-client/scripts/bootstrap-unity.sh` (license) and `bash apps/unity-client/scripts/capture-shots.sh` (shots against `http://127.0.0.1:8787`).
+Unity 6 LTS (`6000.3.30f1`) + URP (SSAO, bloom / ACES, soft shadows). CC0 meshes (KayKit, Quaternius, Kenney) live in `ThirdParty/` on Git LFS. A clean clone needs Git LFS + `fetch-vendor.sh` (also run by capture) so `Assets/Vendor/` matches. Personal license on this VM is activated via `Unity.Licensing.Client`.
 
 ## Open and run
 
@@ -37,7 +17,14 @@ Then: `bash apps/unity-client/scripts/bootstrap-unity.sh` (license) and `bash ap
 
    Server: `http://127.0.0.1:8787` — viewer socket `ws://127.0.0.1:8787/ws`.
 
-2. Unity 6 LTS (6000.3.x) + Personal license. Open `apps/unity-client`. First import copies `ThirdParty/` → `Assets/Vendor/` via `Neuralis.Editor.ProjectSetup.Configure`.
+2. Unity 6 LTS (6000.3.x) + Personal license. From a clean clone:
+
+   ```bash
+   git lfs install
+   bash apps/unity-client/scripts/fetch-vendor.sh
+   ```
+
+   That pulls CC0 meshes from Git LFS and copies `ThirdParty/` → `Assets/Vendor/`. Opening the project (or `ProjectSetup.Configure` / capture) also copies them if `Assets/Vendor` is missing.
 
 3. Play `Assets/Scenes/Village.unity`. Controls: **WASD** pan, scroll zoom, **Q/E** 90° rotate, **R** reset.
 
@@ -48,7 +35,7 @@ Default websocket: `ws://127.0.0.1:8787/ws`. Change it on `AppBootstrap`.
 ```bash
 # Licensed machine, server already running:
 bash apps/unity-client/scripts/capture-shots.sh
-# Writes apps/unity-client/Shots/{day-overview,closeup-fountain,closeup-houses,night}.png
+# Writes apps/unity-client/Shots/{day-overview,street-toward-gate,closeup-fountain,closeup-houses,night}.png
 ```
 
 WebGL: `TownSocket` uses `System.Net.WebSockets` in the Editor/standalone and `Assets/Plugins/WebGL/TownWebSocket.jslib` in WebGL builds.

@@ -130,15 +130,24 @@ namespace Neuralis
 
         void ApplySky()
         {
-            var skyShader = Shader.Find("Skybox/Procedural");
+            var skyShader = Shader.Find("Neuralis/SkyGradient") ?? Shader.Find("Skybox/Procedural");
             if (skyShader == null) return;
             var sky = new Material(skyShader);
-            sky.SetFloat("_SunSize", 0.04f);
-            sky.SetFloat("_SunSizeConvergence", 5f);
-            sky.SetFloat("_AtmosphereThickness", 0.16f);
-            sky.SetColor("_SkyTint", new Color(0.42f, 0.62f, 0.95f));
-            sky.SetColor("_GroundColor", new Color(0.45f, 0.5f, 0.42f));
-            sky.SetFloat("_Exposure", 1.35f);
+            if (sky.HasProperty("_Top"))
+            {
+                sky.SetColor("_Top", new Color(0.28f, 0.55f, 0.90f));
+                sky.SetColor("_Horizon", new Color(0.58f, 0.78f, 0.95f));
+                sky.SetColor("_Ground", new Color(0.55f, 0.70f, 0.48f));
+                sky.SetFloat("_Exposure", 1.0f);
+            }
+            else
+            {
+                sky.SetFloat("_SunSize", 0.04f);
+                sky.SetFloat("_AtmosphereThickness", 1.0f);
+                sky.SetColor("_SkyTint", new Color(0.55f, 0.72f, 0.95f));
+                sky.SetColor("_GroundColor", new Color(0.5f, 0.62f, 0.42f));
+                sky.SetFloat("_Exposure", 1.25f);
+            }
             RenderSettings.skybox = sky;
             RenderSettings.sun = GameObject.Find("Sun")?.GetComponent<Light>();
         }
@@ -157,13 +166,13 @@ namespace Neuralis
             var tone = profile.Add<Tonemapping>(true);
             tone.mode.Override(TonemappingMode.ACES);
             var color = profile.Add<ColorAdjustments>(true);
-            color.saturation.Override(16f);
-            color.contrast.Override(18f);
-            color.postExposure.Override(-0.28f);
-            color.colorFilter.Override(new Color(1f, 0.96f, 0.9f));
+            color.saturation.Override(8f);
+            color.contrast.Override(8f);
+            color.postExposure.Override(0.08f);
+            color.colorFilter.Override(Color.white);
             var wb = profile.Add<WhiteBalance>(true);
-            wb.temperature.Override(2f);
-            wb.tint.Override(2f);
+            wb.temperature.Override(0f);
+            wb.tint.Override(0f);
             var vig = profile.Add<Vignette>(true);
             vig.intensity.Override(0.12f);
             volume.sharedProfile = profile;

@@ -15,7 +15,6 @@ namespace Neuralis
             {
                 var go = PlaceFitted(home, parent, pos, rot, 4.4f, name);
                 RecolorRoofWall(go, wall, roof);
-                MaybeChimney(go.transform, roof);
                 if (awning) MaybeAwning(go.transform);
                 return go;
             }
@@ -44,36 +43,69 @@ namespace Neuralis
         public static GameObject Gate(Transform parent, Vector3 pos, Quaternion rot)
         {
             var arch = First("Wall_Arch");
-            var tower = First("tower-square-base", "tower-square");
-            if (arch == null && tower == null) return null;
+            var baseT = First("tower-square-base", "tower-square-base-color", "building_tower_A_red");
+            var midT = First("tower-square-mid", "tower-square-mid-windows", "tower-square-mid-color");
+            var topT = First("tower-square-top", "tower-square-top-color", "building_tower_B_yellow");
+            if (arch == null && baseT == null) return null;
 
             var root = new GameObject("Gate");
             root.transform.SetParent(parent, false);
             root.transform.SetPositionAndRotation(pos, rot);
+            var plaster = VillageLook.Cream;
+            var tan = VillageLook.WallTan;
+            var deep = VillageLook.WallTanDeep;
 
             if (arch != null)
             {
-                var go = PlaceFitted(arch, root.transform, Vector3.zero, Quaternion.Euler(0f, 90f, 0f), 7.2f, "Arch");
-                PaintSolid(go, VillageLook.Cream);
+                var yaw = Quaternion.Euler(0f, 90f, 0f);
+                var front = PlaceFitted(arch, root.transform, new Vector3(0f, 0f, 1.15f), yaw, 6.4f, "ArchFront");
+                var back = PlaceFitted(arch, root.transform, new Vector3(0f, 0f, -1.15f), yaw, 6.4f, "ArchBack");
+                PaintSolid(front, plaster);
+                PaintSolid(back, plaster);
             }
 
-            if (tower != null)
+            var side = First("Wall_Plaster_Straight", "Wall_Plaster_Straight_Base");
+            if (side != null)
             {
-                var l = PlaceFitted(tower, root.transform, new Vector3(-4.2f, 0f, 0f), Quaternion.identity, 4.8f, "TowerL");
-                var r = PlaceFitted(tower, root.transform, new Vector3(4.2f, 0f, 0f), Quaternion.identity, 4.5f, "TowerR");
-                PaintSolid(l, VillageLook.WallTan);
-                PaintSolid(r, VillageLook.WallTanDeep);
+                var l = PlaceFitted(side, root.transform, new Vector3(-2.55f, 0f, 0f), Quaternion.Euler(0f, 90f, 0f), 2.5f, "SideL");
+                var r = PlaceFitted(side, root.transform, new Vector3(2.55f, 0f, 0f), Quaternion.Euler(0f, 90f, 0f), 2.5f, "SideR");
+                PaintSolid(l, deep);
+                PaintSolid(r, deep);
             }
 
+            StackTower(root.transform, -4.05f, "L", baseT, midT, topT, tan);
+            StackTower(root.transform, 4.05f, "R", baseT, midT, topT, tan);
             return root;
+        }
+
+        static void StackTower(Transform root, float x, string tag, GameObject baseT, GameObject midT, GameObject topT, Color wall)
+        {
+            var y = 0f;
+            if (baseT != null)
+            {
+                var go = PlaceByHeight(baseT, root, new Vector3(x, y, 0f), Quaternion.identity, 1.75f, "Base" + tag);
+                PaintSolid(go, wall);
+                y += 1.75f;
+            }
+            if (midT != null)
+            {
+                var go = PlaceByHeight(midT, root, new Vector3(x, y, 0f), Quaternion.identity, 1.65f, "Mid" + tag);
+                PaintSolid(go, wall);
+                y += 1.65f;
+            }
+            if (topT != null)
+            {
+                var go = PlaceByHeight(topT, root, new Vector3(x, y, 0f), Quaternion.identity, 1.35f, "Top" + tag);
+                PaintSolid(go, wall);
+            }
         }
 
         public static void GateTowers(Transform root)
         {
-            var tower = First("tower-square-base", "tower-square");
+            var tower = First("tower-square.fbx", "tower-square-top.fbx");
             if (tower == null) return;
-            var l = PlaceFitted(tower, root, new Vector3(-3.9f, 0f, 0f), Quaternion.identity, 4.4f, "PackTowerL");
-            var r = PlaceFitted(tower, root, new Vector3(3.9f, 0f, 0f), Quaternion.identity, 4.1f, "PackTowerR");
+            var l = PlaceByHeight(tower, root, new Vector3(-4.55f, 0f, 0f), Quaternion.identity, 5.6f, "PackTowerL");
+            var r = PlaceByHeight(tower, root, new Vector3(4.55f, 0f, 0f), Quaternion.identity, 5.3f, "PackTowerR");
             PaintSolid(l, VillageLook.WallTan);
             PaintSolid(r, VillageLook.WallTanDeep);
         }
@@ -109,6 +141,22 @@ namespace Neuralis
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 r.receiveShadows = false;
             }
+            return go;
+        }
+
+        public static GameObject PlaceByHeight(GameObject prefab, Transform parent, Vector3 pos, Quaternion rot, float targetHeight, string name)
+        {
+            if (prefab == null) return null;
+            var go = Object.Instantiate(prefab, parent);
+            go.name = name;
+            go.transform.localPosition = pos;
+            go.transform.localRotation = rot;
+            go.transform.localScale = Vector3.one;
+            VendorLoader.EnableShadowsAndStripHex(go);
+            var b = Encapsulate(go);
+            if (b.size.y > 0.001f) go.transform.localScale = Vector3.one * (targetHeight / b.size.y);
+            b = Encapsulate(go);
+            go.transform.position += Vector3.up * (parent.TransformPoint(pos).y - b.min.y);
             return go;
         }
 

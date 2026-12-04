@@ -68,24 +68,41 @@ namespace Neuralis
 
         public static Material WaterMat()
         {
-            var unlit = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
-            if (unlit != null)
-            {
-                var u = new Material(unlit) { color = Water };
-                if (u.HasProperty("_BaseColor")) u.SetColor("_BaseColor", Water);
-                u.mainTexture = Texture2D.whiteTexture;
-                if (u.HasProperty("_BaseMap")) u.SetTexture("_BaseMap", Texture2D.whiteTexture);
-                return u;
-            }
-            var m = Lit(Water, 0.92f, 0.0f);
+            var shader = Shader.Find("Neuralis/WaterLit") ?? Shader.Find("Universal Render Pipeline/Lit");
+            var m = new Material(shader);
             m.SetColor("_BaseColor", Water);
             m.color = Water;
-            if (m.HasProperty("_EmissionColor"))
-            {
-                m.EnableKeyword("_EMISSION");
-                m.SetColor("_EmissionColor", Water * 0.35f);
-            }
+            var nrm = MakeRippleNormal(128);
+            m.SetTexture("_BumpMap", nrm);
+            m.EnableKeyword("_NORMALMAP");
+            m.SetFloat("_BumpScale", 0.55f);
+            m.SetFloat("_Smoothness", 0.92f);
+            if (m.HasProperty("_Fresnel")) m.SetColor("_Fresnel", new Color(0.72f, 0.94f, 0.90f, 1f));
+            m.SetTextureScale("_BumpMap", new Vector2(3.2f, 3.2f));
             return m;
+        }
+
+        static Texture2D MakeRippleNormal(int size)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            tex.wrapMode = TextureWrapMode.Repeat;
+            tex.filterMode = FilterMode.Bilinear;
+            for (var y = 0; y < size; y++)
+            {
+                for (var x = 0; x < size; x++)
+                {
+                    var u = x / (float)size;
+                    var v = y / (float)size;
+                    var hL = Mathf.PerlinNoise(u * 7.2f - 0.02f, v * 7.2f);
+                    var hR = Mathf.PerlinNoise(u * 7.2f + 0.02f, v * 7.2f);
+                    var hD = Mathf.PerlinNoise(u * 7.2f, v * 7.2f - 0.02f);
+                    var hU = Mathf.PerlinNoise(u * 7.2f, v * 7.2f + 0.02f);
+                    var n = new Vector3(hL - hR, 0.35f, hD - hU).normalized;
+                    tex.SetPixel(x, y, new Color(n.x * 0.5f + 0.5f, n.y * 0.5f + 0.5f, n.z * 0.5f + 0.5f, 1f));
+                }
+            }
+            tex.Apply(true, false);
+            return tex;
         }
 
         public static Texture2D CreamCobble(int size = 128) => MakeCobbleMaps(size).albedo;
@@ -105,18 +122,18 @@ namespace Neuralis
             {
                 for (var x = 0; x < size; x++)
                 {
-                    var u = x / (float)size * 8f;
-                    var v = y / (float)size * 8f;
-                    var cell = Mathf.Min(StoneEdge(u, v), StoneEdge(u + 0.12f, v + 0.07f));
-                    var mortar = cell < 0.07f ? 1f : 0f;
-                    var grain = Mathf.PerlinNoise(x * 0.11f, y * 0.11f);
-                    height[x, y] = mortar > 0.5f ? 0.12f : 0.55f + grain * 0.18f;
-                    var stone = 0.82f + grain * 0.04f;
-                    var r = mortar > 0.5f ? 0.56f : stone - 0.01f;
-                    var g = mortar > 0.5f ? 0.55f : stone - 0.015f;
-                    var b = mortar > 0.5f ? 0.53f : stone - 0.04f;
+                    var u = x / (float)size * 4.2f + Mathf.PerlinNoise(x * 0.03f, y * 0.03f) * 0.55f;
+                    var v = y / (float)size * 4.2f + Mathf.PerlinNoise(x * 0.03f + 20f, y * 0.03f) * 0.55f;
+                    var cell = VoronoiEdge(u, v);
+                    var mortar = cell < 0.038f ? 1f : 0f;
+                    var grain = Mathf.PerlinNoise(x * 0.07f, y * 0.07f);
+                    height[x, y] = mortar > 0.5f ? 0.42f : 0.52f + grain * 0.05f;
+                    var stone = 0.93f + grain * 0.02f;
+                    var r = mortar > 0.5f ? 0.88f : stone;
+                    var g = mortar > 0.5f ? 0.875f : stone - 0.004f;
+                    var b = mortar > 0.5f ? 0.85f : stone - 0.016f;
                     albedo.SetPixel(x, y, new Color(r, g, b, 1f));
-                    var occ = mortar > 0.5f ? 0.55f : 0.92f + grain * 0.05f;
+                    var occ = mortar > 0.5f ? 0.82f : 0.96f + grain * 0.03f;
                     ao.SetPixel(x, y, new Color(occ, occ, occ, 1f));
                 }
             }
@@ -143,34 +160,53 @@ namespace Neuralis
         public static Material CobbleMat()
         {
             var maps = MakeCobbleMaps(256);
-            var m = Lit(new Color(0.86f, 0.85f, 0.82f, 1f), 0.06f);
+            var m = Lit(new Color(0.96f, 0.95f, 0.92f, 1f), 0.06f);
             m.mainTexture = maps.albedo;
             m.SetTexture("_BaseMap", maps.albedo);
             m.SetTexture("_BumpMap", maps.normal);
             m.EnableKeyword("_NORMALMAP");
-            m.SetFloat("_BumpScale", 0.85f);
+            m.SetFloat("_BumpScale", 0.12f);
             m.SetTexture("_OcclusionMap", maps.ao);
-            m.SetFloat("_OcclusionStrength", 0.75f);
-            m.mainTextureScale = new Vector2(10f, 10f);
-            m.SetTextureScale("_BaseMap", new Vector2(10f, 10f));
-            m.SetTextureScale("_BumpMap", new Vector2(10f, 10f));
-            m.SetTextureScale("_OcclusionMap", new Vector2(10f, 10f));
+            m.SetFloat("_OcclusionStrength", 0.16f);
+            m.mainTextureScale = new Vector2(5.2f, 5.2f);
+            m.SetTextureScale("_BaseMap", new Vector2(5.2f, 5.2f));
+            m.SetTextureScale("_BumpMap", new Vector2(5.2f, 5.2f));
+            m.SetTextureScale("_OcclusionMap", new Vector2(5.2f, 5.2f));
             return m;
         }
 
-        static float StoneEdge(float u, float v)
+        static float VoronoiEdge(float u, float v)
         {
             var ix = Mathf.Floor(u);
             var iy = Mathf.Floor(v);
             var fx = u - ix;
             var fy = v - iy;
-            var jx = (Mathf.Sin(ix * 12.9898f + iy * 4.141f) * 43758.54f);
-            jx = jx - Mathf.Floor(jx);
-            var jy = (Mathf.Sin(iy * 78.233f + ix * 2.17f) * 23421.63f);
-            jy = jy - Mathf.Floor(jy);
-            var cx = 0.5f + (jx - 0.5f) * 0.28f;
-            var cy = 0.5f + (jy - 0.5f) * 0.28f;
-            return Mathf.Max(Mathf.Abs(fx - cx), Mathf.Abs(fy - cy));
+            var best = 8f;
+            var second = 8f;
+            for (var oy = -1; oy <= 1; oy++)
+            {
+                for (var ox = -1; ox <= 1; ox++)
+                {
+                    var jx = Hash2(ix + ox, iy + oy);
+                    var jy = Hash2(ix + ox + 19.1f, iy + oy + 7.7f);
+                    var dx = ox + jx - fx;
+                    var dy = oy + jy - fy;
+                    var d = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (d < best)
+                    {
+                        second = best;
+                        best = d;
+                    }
+                    else if (d < second) second = d;
+                }
+            }
+            return second - best;
+        }
+
+        static float Hash2(float x, float y)
+        {
+            var s = Mathf.Sin(x * 127.1f + y * 311.7f) * 43758.5453f;
+            return s - Mathf.Floor(s);
         }
 
         public static Mesh GablePrism(float width, float depth, float height)
@@ -293,7 +329,7 @@ namespace Neuralis
             go.transform.localPosition = pos;
             go.transform.localScale = size;
             go.GetComponent<Renderer>().sharedMaterial = mat;
-            Object.Destroy(go.GetComponent<Collider>());
+            DropCollider(go);
             return go;
         }
 
@@ -305,7 +341,7 @@ namespace Neuralis
             go.transform.localPosition = pos;
             go.transform.localScale = new Vector3(radius * 2f, height * 0.5f, radius * 2f);
             go.GetComponent<Renderer>().sharedMaterial = mat;
-            Object.Destroy(go.GetComponent<Collider>());
+            DropCollider(go);
             return go;
         }
 
@@ -317,7 +353,7 @@ namespace Neuralis
             go.transform.localPosition = pos;
             go.transform.localScale = Vector3.one * diameter;
             go.GetComponent<Renderer>().sharedMaterial = mat;
-            Object.Destroy(go.GetComponent<Collider>());
+            DropCollider(go);
             return go;
         }
 
@@ -329,8 +365,16 @@ namespace Neuralis
             go.transform.SetPositionAndRotation(pos, Quaternion.Euler(90f, 0f, 0f));
             go.transform.localScale = new Vector3(w, d, 1f);
             go.GetComponent<Renderer>().sharedMaterial = mat;
-            Object.Destroy(go.GetComponent<Collider>());
+            DropCollider(go);
             return go;
+        }
+
+        public static void DropCollider(GameObject go)
+        {
+            var col = go.GetComponent<Collider>();
+            if (col == null) return;
+            if (Application.isPlaying) Object.Destroy(col);
+            else Object.DestroyImmediate(col);
         }
 
         public static void Recolor(GameObject root, Color tint, float mix = 0.55f)
@@ -361,6 +405,16 @@ namespace Neuralis
             {
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
                 r.receiveShadows = true;
+            }
+        }
+
+        public static void NoShadow(GameObject go)
+        {
+            if (go == null) return;
+            foreach (var r in go.GetComponentsInChildren<Renderer>())
+            {
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
             }
         }
     }
