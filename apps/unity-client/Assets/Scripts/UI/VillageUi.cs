@@ -126,7 +126,12 @@ namespace Neuralis
             if (bots != null)
             {
                 foreach (var b in bots)
-                    if (b != null && !string.IsNullOrEmpty(b.id)) _bots.Add(b);
+                {
+                    if (b == null || string.IsNullOrEmpty(b.id)) continue;
+                    if (b.thinking) b.presence = "thinking";
+                    else if (string.IsNullOrEmpty(b.presence)) b.presence = "online";
+                    _bots.Add(b);
+                }
             }
             RebuildRoster();
             if (_selected != null)
@@ -204,6 +209,13 @@ namespace Neuralis
                     if (m != null) _history.Add(m);
             }
             _typingStatus = typingStatus;
+            if (_selected != null)
+            {
+                _selected.thinking = !string.IsNullOrEmpty(typingStatus);
+                if (_selected.thinking) _selected.presence = "thinking";
+                PaintChatHeader();
+                RebuildRoster();
+            }
             RebuildHistory();
         }
 
@@ -702,7 +714,7 @@ namespace Neuralis
                 btn.targetGraphic = row;
                 var captured = bot;
                 btn.onClick.AddListener(() => OpenChat(captured));
-                var dot = VillageChrome.Dot(row.transform, VillageChrome.PresenceColor(bot.presence));
+                var dot = VillageChrome.Dot(row.transform, VillageChrome.PresenceColor(bot.presence, bot.thinking));
                 dot.rectTransform.anchoredPosition = new Vector2(16, 0);
                 var name = VillageChrome.Label(row.transform, "N", bot.name, 16, VillageChrome.Ink);
                 name.horizontalOverflow = HorizontalWrapMode.Overflow;
@@ -743,7 +755,7 @@ namespace Neuralis
                 row.transform.SetParent(_historyRt, false);
                 var h = row.GetComponent<HorizontalLayoutGroup>();
                 h.childForceExpandWidth = false;
-                h.childForceExpandHeight = true;
+                h.childForceExpandHeight = false;
                 h.childControlWidth = true;
                 h.childControlHeight = true;
                 h.childAlignment = TextAnchor.UpperCenter;
@@ -789,11 +801,14 @@ namespace Neuralis
                 text.alignment = mine ? TextAnchor.UpperRight : TextAnchor.UpperLeft;
                 text.horizontalOverflow = HorizontalWrapMode.Wrap;
                 text.verticalOverflow = VerticalWrapMode.Overflow;
-                VillageChrome.Stretch(text.rectTransform, 14, 10, 14, 10);
-                var lines = Mathf.Max(2, (msg.text ?? "").Split('\n').Length + 1);
-                ple.minHeight = 36 + lines * 18;
-                ple.preferredHeight = ple.minHeight;
-                rowLe.minHeight = ple.minHeight;
+                VillageChrome.Stretch(text.rectTransform, 14, 10, 14, 12);
+                const float innerW = 232f;
+                var th = PreferredTextHeight(text, innerW);
+                var bubbleH = Mathf.Max(48f, th + 24f);
+                ple.minHeight = bubbleH;
+                ple.preferredHeight = bubbleH;
+                rowLe.minHeight = bubbleH;
+                rowLe.preferredHeight = bubbleH;
                 var url = MarkdownRich.FirstUrl(msg.text);
                 if (!string.IsNullOrEmpty(url))
                 {
@@ -843,7 +858,7 @@ namespace Neuralis
             if (_selected == null) return;
             if (_chatName != null) _chatName.text = _selected.name;
             if (_chatTitle != null) _chatTitle.text = string.IsNullOrEmpty(_selected.title) ? _selected.model : _selected.title;
-            if (_chatDot != null) _chatDot.color = VillageChrome.PresenceColor(_selected.presence);
+            if (_chatDot != null) _chatDot.color = VillageChrome.PresenceColor(_selected.presence, _selected.thinking);
         }
 
         void Hint(string s)
@@ -872,6 +887,15 @@ namespace Neuralis
             if (string.IsNullOrEmpty(s)) return "";
             s = s.Replace("\n", " ");
             return s.Length <= n ? s : s.Substring(0, n - 1) + "…";
+        }
+
+        static float PreferredTextHeight(Text t, float width)
+        {
+            if (t == null) return 40f;
+            var settings = t.GetGenerationSettings(new Vector2(width, 0f));
+            settings.horizontalOverflow = HorizontalWrapMode.Wrap;
+            settings.verticalOverflow = VerticalWrapMode.Overflow;
+            return t.cachedTextGeneratorForLayout.GetPreferredHeight(t.text, settings) / Mathf.Max(1f, t.pixelsPerUnit);
         }
 
         static string FormatTime(long ms)

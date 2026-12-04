@@ -75,6 +75,13 @@ namespace Neuralis.Editor
                     DemoBot("nico", "Nico", "night watch", "#4db8a6", "Barbarian"),
                 };
             }
+            foreach (var b in bots)
+            {
+                if (b == null) continue;
+                b.thinking = false;
+                b.thinkingStatus = "";
+                b.presence = "online";
+            }
             var now = listed.syncedAt > 0 ? listed.syncedAt : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             ui.ApplyBots(bots, now);
             ui.ShowRoster(true);
@@ -94,8 +101,7 @@ namespace Neuralis.Editor
 
             var focus = Array.Find(bots, b => b != null && b.name == "Willow") ?? bots[0];
             ui.OpenChat(focus, false);
-            var live = LoadMessages(ui.Api, focus.id);
-            var history = Array.Exists(live, m => m != null && m.senderKind == "bot") ? live : DemoMarkdown(focus.name);
+            var history = DemoMarkdown(focus.name);
             ui.InjectHistory(history);
             iso.SetView(new Vector3(36.2f, 0.9f, 46.5f), -90f * Mathf.Deg2Rad, 26.5f, 15.5f);
             if (world.residents != null && world.residents.Length > 0 && app.Residents != null)
@@ -221,7 +227,7 @@ namespace Neuralis.Editor
                 new Vec2 { x = 10.55f, y = 10.4f },
                 new Vec2 { x = 8.9f, y = 11.15f },
             };
-            var headings = new[] { 0.08f, -0.4f, 1.15f, 2.4f, 0.35f };
+            var headings = new[] { 3.12f, 2.95f, 3.35f, 2.75f, 3.05f };
             var i = 0;
             foreach (var r in world.residents)
             {

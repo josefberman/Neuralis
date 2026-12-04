@@ -152,10 +152,12 @@ namespace Neuralis
             rt.offsetMax = offsetMax;
         }
 
-        public static Color PresenceColor(string presence)
+        public static Color PresenceColor(string presence, bool thinking = false)
         {
-            if (presence == "online") return Online;
-            if (presence == "idle") return Idle;
+            var p = (presence ?? "").Trim().ToLowerInvariant();
+            if (thinking || p == "thinking" || p == "typing") return Idle;
+            if (p == "online" || p == "live" || p == "connected" || p == "active") return Online;
+            if (p == "idle") return Idle;
             return Offline;
         }
 

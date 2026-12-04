@@ -29,8 +29,9 @@ const IDLE_MS = 15 * 60_000;
 
 export function presenceOf(profile: BotProfile | undefined, now = Date.now()): Presence {
   if (!profile) return "offline";
-  const dt = now - profile.lastSeenAt;
-  if (dt < ONLINE_MS) return "online";
+  if (profile.thinking) return "idle";
+  const dt = now - (profile.lastSeenAt || 0);
+  if (dt < ONLINE_MS || Boolean(profile.brain?.webhookUrl)) return "online";
   if (dt < IDLE_MS) return "idle";
   return "offline";
 }
