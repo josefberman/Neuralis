@@ -59,6 +59,7 @@ namespace Neuralis
             socket.Typing += (id, on, status) => villageUi?.OnTyping(id, on, status);
             socket.BotUpsert += bot => villageUi?.OnBotUpsert(bot);
             socket.BotRemoved += id => villageUi?.OnBotRemoved(id);
+            socket.RosterSync += at => villageUi?.SetLastSync(at);
             socket.Connect();
             villageUi?.RefreshBots();
         }

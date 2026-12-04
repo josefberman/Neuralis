@@ -19,11 +19,18 @@ export interface CreateBotRequest {
   title?: string;
   color?: string;
   model?: string;
+  external_id?: string;
   brain?: {
     webhook_url: string;
     webhook_secret: string;
     signature_header?: string;
   };
+}
+
+export interface RosterEntry {
+  external_id: string;
+  name: string;
+  description?: string;
 }
 
 export interface RegisterResponse {
@@ -63,7 +70,8 @@ export type ViewerMessage =
   | { type: "chat_message"; conversationId: string; message: ChatMessage }
   | { type: "typing"; botId: string; conversationId: string; active: boolean; status?: string }
   | { type: "bot_upsert"; bot: PublicBot }
-  | { type: "bot_removed"; botId: string };
+  | { type: "bot_removed"; botId: string }
+  | { type: "roster_sync"; syncedAt: number };
 
 export type BotMessage =
   | { type: "snapshot"; world: WorldSnapshot }
@@ -86,6 +94,7 @@ export interface ChatMessage {
 
 export interface PublicBot {
   id: string;
+  externalId: string;
   name: string;
   title: string;
   color: string;

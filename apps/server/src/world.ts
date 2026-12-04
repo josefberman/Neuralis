@@ -30,6 +30,7 @@ export interface PersistedWorld {
   residents: Resident[];
   places: Place[];
   chats: ChatLine[];
+  lastRosterSyncAt?: number;
 }
 
 export class World {
@@ -42,6 +43,7 @@ export class World {
   chats: ChatLine[] = [];
   apiKeys = new Map<string, string>();
   botProfiles = new Map<string, BotProfile>();
+  lastRosterSyncAt = 0;
   listeners = new Set<(snap: WorldSnapshot) => void>();
 
   constructor() {
@@ -73,6 +75,7 @@ export class World {
     this.chats = data.chats ?? [];
     this.apiKeys.clear();
     this.botProfiles.clear();
+    this.lastRosterSyncAt = data.lastRosterSyncAt ?? 0;
     for (const [k, v] of Object.entries(keys)) this.apiKeys.set(k, v);
     for (const d of seedPlaces()) {
       if (!this.places.has(d.id)) this.places.set(d.id, d);
@@ -88,6 +91,7 @@ export class World {
         residents: [...this.residents.values()],
         places: [...this.places.values()],
         chats: this.chats,
+        lastRosterSyncAt: this.lastRosterSyncAt,
       },
       keys: Object.fromEntries(this.apiKeys),
     };

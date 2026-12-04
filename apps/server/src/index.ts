@@ -25,17 +25,22 @@ if (loaded) {
   console.log(`Seeded a new town at ${world.clock()}.`);
 }
 
-for (const p of store.loadBots()) world.botProfiles.set(p.residentId, p);
+for (const p of store.loadBots()) {
+  if (!p.externalId) p.externalId = "";
+  world.botProfiles.set(p.residentId, p);
+}
 for (const [key, id] of world.apiKeys) {
   const r = world.residents.get(id);
   if (!r || r.kind !== "agent") continue;
   if (world.botProfiles.has(id)) {
     const p = world.botProfiles.get(id)!;
     if (!p.apiKey) p.apiKey = key;
+    if (!p.externalId) p.externalId = "";
     continue;
   }
   world.botProfiles.set(id, {
     residentId: id,
+    externalId: "",
     title: r.title ?? "",
     model: r.model ?? "Mage",
     brain: null,

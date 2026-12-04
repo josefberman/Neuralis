@@ -245,3 +245,155 @@ describe("owner bots + chat", () => {
     }
   });
 });
+
+describe("owner roster sync", () => {
+  const willow = "11111111-1111-4111-8111-111111111111";
+  const nico = "22222222-2222-4222-8222-222222222222";
+  const ada = "33333333-3333-4333-8333-333333333333";
+
+  it("upserts by external_id, returns keys only on create, and is idempotent", async () => {
+    const { app, close } = await harness();
+    try {
+      const first = await app.inject({
+        method: "PUT",
+        url: "/api/v1/owner/roster",
+        headers: owner,
+        payload: {
+          bots: [
+            { external_id: willow, name: "Willow", description: "plaza poet" },
+            { external_id: nico, name: "Nico", description: "night watch" },
+          ],
+        },
+      });
+      expect(first.statusCode).toBe(200);
+      const body = first.json();
+      expect(body.added).toHaveLength(2);
+      expect(body.added[0].apiKey).toMatch(/^nlis_/);
+      expect(body.removed).toHaveLength(0);
+
+      const again = await app.inject({
+        method: "PUT",
+        url: "/api/v1/owner/roster",
+        headers: owner,
+        payload: {
+          bots: [
+            { external_id: willow, name: "Willow", description: "plaza poet" },
+            { external_id: nico, name: "Nico", description: "night watch" },
+          ],
+        },
+      });
+      expect(again.json().added).toHaveLength(0);
+      expect(again.json().updated).toHaveLength(0);
+      expect(again.json().unchanged).toHaveLength(2);
+
+      const renamed = await app.inject({
+        method: "PUT",
+        url: "/api/v1/owner/roster",
+        headers: owner,
+        payload: {
+          bots: [
+            { external_id: willow, name: "Willow Vale", description: "plaza poet" },
+            { external_id: nico, name: "Nico", description: "night watch" },
+          ],
+        },
+      });
+      expect(renamed.json().updated.some((b: { name: string }) => b.name === "Willow Vale")).toBe(true);
+    } finally {
+      await close();
+    }
+  });
+
+  it("drops missing external_ids and leaves headless /register agents", async () => {
+    const { app, close } = await harness();
+    try {
+      await app.inject({
+        method: "PUT",
+        url: "/api/v1/owner/roster",
+        headers: owner,
+        payload: {
+          bots: [
+            { external_id: willow, name: "Willow" },
+            { external_id: nico, name: "Nico" },
+          ],
+        },
+      });
+      const legacy = await app.inject({
+        method: "POST",
+        url: "/api/v1/register",
+        payload: { name: "Headless" },
+      });
+      expect(legacy.statusCode).toBe(200);
+
+      const swapped = await app.inject({
+        method: "PUT",
+        url: "/api/v1/owner/roster",
+        headers: owner,
+        payload: {
+          bots: [
+            { external_id: nico, name: "Nico" },
+            { external_id: ada, name: "Ada" },
+          ],
+        },
+      });
+      expect(swapped.statusCode).toBe(200);
+      expect(swapped.json().removed.some((r: { externalId: string }) => r.externalId === willow)).toBe(true);
+      expect(swapped.json().added[0].bot.name).toBe("Ada");
+      expect(swapped.json().added[0].apiKey).toMatch(/^nlis_/);
+
+      const list = await app.inject({ method: "GET", url: "/api/v1/owner/bots", headers: owner });
+      const names = (list.json().bots as { name: string }[]).map((b) => b.name).sort();
+      expect(names).toEqual(["Ada", "Headless", "Nico"]);
+      expect(list.json().syncedAt).toBeGreaterThan(0);
+    } finally {
+      await close();
+    }
+  });
+
+  it("lets a bot rotate its own brain and look with its API key", async () => {
+    const { app, close } = await harness();
+    try {
+      const created = await app.inject({
+        method: "PUT",
+        url: `/api/v1/owner/roster/${willow}`,
+        headers: owner,
+        payload: { name: "Willow", description: "plaza poet" },
+      });
+      expect(created.statusCode).toBe(200);
+      expect(created.json().created).toBe(true);
+      const apiKey = created.json().apiKey as string;
+
+      const patch = await app.inject({
+        method: "PATCH",
+        url: "/api/v1/me",
+        headers: { authorization: `Bearer ${apiKey}` },
+        payload: {
+          color: "#4db8a6",
+          model: "Barbarian",
+          brain: {
+            webhook_url: "http://127.0.0.1:8790/hook",
+            webhook_secret: "s3cret",
+          },
+        },
+      });
+      expect(patch.statusCode).toBe(200);
+      expect(patch.json().bot.color).toBe("#4db8a6");
+      expect(patch.json().bot.model).toBe("Barbarian");
+      expect(patch.json().bot.hasBrain).toBe(true);
+
+      const del = await app.inject({
+        method: "DELETE",
+        url: `/api/v1/owner/roster/${willow}`,
+        headers: owner,
+      });
+      expect(del.statusCode).toBe(200);
+      const gone = await app.inject({
+        method: "GET",
+        url: "/api/v1/me",
+        headers: { authorization: `Bearer ${apiKey}` },
+      });
+      expect(gone.statusCode).toBe(401);
+    } finally {
+      await close();
+    }
+  });
+});

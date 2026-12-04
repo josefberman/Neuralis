@@ -10,7 +10,7 @@ using UnityEngine.Rendering.Universal;
 namespace Neuralis.Editor
 {
     /// <summary>
-    /// Captures the village owner UI: roster, markdown chat, typing, add-bot, delete.
+    /// Captures the village owner UI: roster, markdown chat, typing, roster-sync before/after.
     /// Unity -executeMethod Neuralis.Editor.CaptureOwnerUi.Run
     /// </summary>
     public static class CaptureOwnerUi
@@ -64,7 +64,8 @@ namespace Neuralis.Editor
             var http = Environment.GetEnvironmentVariable("NEURALIS_HTTP");
             if (!string.IsNullOrEmpty(http)) ui.Api.BaseUrl = http.TrimEnd('/');
 
-            var bots = LoadBots(ui.Api);
+            var listed = LoadBots(ui.Api);
+            var bots = listed.bots ?? Array.Empty<PublicBot>();
             if (bots.Length == 0)
             {
                 bots = new[]
@@ -73,7 +74,8 @@ namespace Neuralis.Editor
                     DemoBot("nico", "Nico", "night watch", "#4db8a6", "Barbarian"),
                 };
             }
-            ui.ApplyBots(bots);
+            var now = listed.syncedAt > 0 ? listed.syncedAt : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            ui.ApplyBots(bots, now);
             ui.ShowRoster(true);
             ui.HideModals();
 
@@ -85,47 +87,49 @@ namespace Neuralis.Editor
             var dir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Shots"));
             Directory.CreateDirectory(dir);
 
+            TryWrite(iso, Path.Combine(dir, "ui-sync-before.png"));
             TryWrite(iso, Path.Combine(dir, "ui-roster.png"));
 
-            var focus = bots[0];
+            var focus = Array.Find(bots, b => b != null && b.name == "Willow") ?? bots[0];
             ui.OpenChat(focus, false);
             var live = LoadMessages(ui.Api, focus.id);
-            var history = live.Length >= 2 ? live : DemoMarkdown(focus.name);
+            var history = Array.Exists(live, m => m != null && m.senderKind == "bot") ? live : DemoMarkdown(focus.name);
             ui.InjectHistory(history);
-            var residentView = UnityEngine.Object.FindFirstObjectByType<ResidentView>();
-            var look = residentView != null ? residentView.WorldPosition(focus.id) : Vector3.zero;
-            if (look.sqrMagnitude < 0.01f) look = new Vector3(38f, 0.6f, 44f);
-            iso.SetView(look, -70f * Mathf.Deg2Rad, 16f, 18f);
+            iso.SetView(new Vector3(38f, 0.6f, 44f), -70f * Mathf.Deg2Rad, 16f, 18f);
             TryWrite(iso, Path.Combine(dir, "ui-chat.png"));
 
             ui.InjectHistory(history, "Reading Josef's note…");
             TryWrite(iso, Path.Combine(dir, "ui-typing.png"));
 
             ui.CloseChat();
-            try { ui.ShowAddBot(); } catch (Exception e) { Debug.LogWarning(e); }
-            TryWrite(iso, Path.Combine(dir, "ui-add-bot.png"));
-
-            ui.OpenChat(focus, false);
-            ui.InjectHistory(history);
-            try { ui.ShowDeleteConfirm(); } catch (Exception e) { Debug.LogWarning(e); }
-            TryWrite(iso, Path.Combine(dir, "ui-delete.png"));
+            iso.SetView(new Vector3(38f, 1.05f, 49f), -90f * Mathf.Deg2Rad, 23.5f, 15.5f);
+            var after = new[]
+            {
+                bots.Length > 1 ? bots[1] : DemoBot("nico", "Nico", "night watch", "#4db8a6", "Barbarian"),
+                DemoBot("ada", "Ada", "gate scribe", "#6d28d9", "Rogue"),
+            };
+            ui.OnBotRemoved(focus.id);
+            ui.ApplyBots(after, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            TryWrite(iso, Path.Combine(dir, "ui-sync-after.png"));
 
             Debug.Log("CaptureOwnerUi wrote " + dir);
             EditorSceneManager.MarkSceneDirty(scene);
         }
 
-        static PublicBot[] LoadBots(OwnerApi api)
+        static BotsResponse LoadBots(OwnerApi api)
         {
             try
             {
                 var raw = Fetch(api.BaseUrl + "/api/v1/owner/bots", api.OwnerToken);
-                if (string.IsNullOrEmpty(raw)) return Array.Empty<PublicBot>();
-                return OwnerJson.Bots(raw).bots ?? Array.Empty<PublicBot>();
+                if (string.IsNullOrEmpty(raw)) return new BotsResponse { bots = Array.Empty<PublicBot>() };
+                var wrap = OwnerJson.Bots(raw);
+                wrap.bots ??= Array.Empty<PublicBot>();
+                return wrap;
             }
             catch (Exception e)
             {
                 Debug.LogWarning("CaptureOwnerUi bots: " + e.Message);
-                return Array.Empty<PublicBot>();
+                return new BotsResponse { bots = Array.Empty<PublicBot>() };
             }
         }
 
@@ -148,6 +152,7 @@ namespace Neuralis.Editor
             return new PublicBot
             {
                 id = id,
+                externalId = id,
                 name = name,
                 title = title,
                 color = color,
@@ -296,6 +301,7 @@ namespace Neuralis.Editor
             rt.antiAliasing = 1;
             var prev = cam.targetTexture;
             cam.targetTexture = rt;
+            cam.Render();
             cam.Render();
             RenderTexture.active = rt;
             var tex = new Texture2D(Width, Height, TextureFormat.RGB24, false);

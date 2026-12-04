@@ -13,6 +13,7 @@ export interface BotBrain {
 
 export interface BotProfile {
   residentId: string;
+  externalId: string;
   title: string;
   model: string;
   brain: BotBrain | null;
@@ -37,6 +38,7 @@ export function presenceOf(profile: BotProfile | undefined, now = Date.now()): P
 export function publicBot(_world: World, resident: Resident, profile: BotProfile): PublicBot {
   return {
     id: resident.id,
+    externalId: profile.externalId || resident.id,
     name: resident.name,
     title: profile.title,
     color: resident.color,
@@ -94,22 +96,55 @@ export function parseModel(raw: string | undefined): string {
   return hit ?? "Mage";
 }
 
+export function parseExternalId(raw: string | undefined): string {
+  const id = (raw ?? "").trim();
+  if (!id) throw Object.assign(new Error("external_id is required"), { statusCode: 400 });
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+    throw Object.assign(new Error("external_id must be a UUID"), { statusCode: 400 });
+  }
+  return id.toLowerCase();
+}
+
+export function findByExternalId(
+  world: World,
+  externalId: string,
+): { resident: Resident; profile: BotProfile } | null {
+  const want = externalId.toLowerCase();
+  for (const [id, profile] of world.botProfiles) {
+    const got = (profile.externalId || id).toLowerCase();
+    if (got !== want && id.toLowerCase() !== want) continue;
+    const resident = world.residents.get(id);
+    if (resident) return { resident, profile };
+  }
+  return null;
+}
+
 export function createAgent(world: World, input: {
   name: string;
   title?: string;
   color?: string;
   model?: string;
   brain?: BotBrain | null;
+  externalId?: string;
 }): { resident: Resident; home: Place; apiKey: string; profile: BotProfile } {
   const name = input.name.trim();
   if (!name) throw Object.assign(new Error("name is required"), { statusCode: 400 });
   if (name.length > NAME_MAX_LEN) {
     throw Object.assign(new Error(`name exceeds ${NAME_MAX_LEN} characters`), { statusCode: 400 });
   }
+  const externalId = input.externalId ? parseExternalId(input.externalId) : "";
+  if (externalId && findByExternalId(world, externalId)) {
+    throw Object.assign(new Error("A bot with that external_id already lives here"), { statusCode: 409 });
+  }
   const house = world.vacantHouses()[0];
   if (!house) throw Object.assign(new Error("No vacant houses left in town"), { statusCode: 409 });
-  const id = crypto.randomUUID();
-  const color = sanitizeColor(input.color) ?? AGENT_COLORS[world.residents.size % AGENT_COLORS.length]!;
+  const agents = [...world.residents.values()].filter((r) => r.kind === "agent").length;
+  const id = externalId || crypto.randomUUID();
+  if (world.residents.has(id)) {
+    throw Object.assign(new Error("id already in use"), { statusCode: 409 });
+  }
+  const color = sanitizeColor(input.color) ?? AGENT_COLORS[agents % AGENT_COLORS.length]!;
+  const model = input.model ? parseModel(input.model) : MODELS[agents % MODELS.length]!;
   const door = world.doorFor(house);
   const resident: Resident = {
     id,
@@ -124,7 +159,7 @@ export function createAgent(world: World, input: {
     memory: [{ t: world.worldMinutes(), text: `Arrived in Neuralis. Home is ${house.name}.` }],
     kind: "agent",
     title: (input.title ?? "").trim(),
-    model: parseModel(input.model),
+    model,
   };
   house.ownerResidentId = id;
   world.residents.set(id, resident);
@@ -133,8 +168,9 @@ export function createAgent(world: World, input: {
   world.remember(resident, "Registered as a resident.");
   const profile: BotProfile = {
     residentId: id,
+    externalId,
     title: (input.title ?? "").trim(),
-    model: parseModel(input.model),
+    model,
     brain: input.brain ?? null,
     apiKey,
     lastSeenAt: Date.now(),
@@ -144,6 +180,96 @@ export function createAgent(world: World, input: {
   };
   world.botProfiles.set(id, profile);
   return { resident, home: house, apiKey, profile };
+}
+
+export interface RosterItem {
+  external_id: string;
+  name: string;
+  description?: string;
+}
+
+export function syncRoster(
+  world: World,
+  items: RosterItem[],
+): {
+  added: { bot: PublicBot; apiKey: string }[];
+  updated: PublicBot[];
+  removed: { id: string; externalId: string; name: string }[];
+  unchanged: PublicBot[];
+} {
+  const wanted = new Map<string, RosterItem>();
+  for (const raw of items) {
+    const externalId = parseExternalId(raw.external_id);
+    const name = (raw.name ?? "").trim();
+    if (!name) throw Object.assign(new Error("name is required"), { statusCode: 400 });
+    wanted.set(externalId, { external_id: externalId, name, description: (raw.description ?? "").trim() });
+  }
+
+  const removed: { id: string; externalId: string; name: string }[] = [];
+  for (const [id, profile] of [...world.botProfiles]) {
+    const ext = (profile.externalId || "").toLowerCase();
+    if (!ext) continue;
+    if (wanted.has(ext)) continue;
+    const resident = world.residents.get(id);
+    removed.push({ id, externalId: ext, name: resident?.name ?? "" });
+    deleteAgent(world, id);
+  }
+
+  const added: { bot: PublicBot; apiKey: string }[] = [];
+  const updated: PublicBot[] = [];
+  const unchanged: PublicBot[] = [];
+  for (const item of wanted.values()) {
+    const existing = findByExternalId(world, item.external_id);
+    if (!existing) {
+      const created = createAgent(world, {
+        name: item.name,
+        title: item.description,
+        externalId: item.external_id,
+      });
+      added.push({ bot: publicBot(world, created.resident, created.profile), apiKey: created.apiKey });
+      continue;
+    }
+    const { resident, profile } = existing;
+    const title = item.description ?? "";
+    const nameChanged = resident.name !== item.name;
+    const titleChanged = profile.title !== title;
+    if (nameChanged || titleChanged) {
+      resident.name = item.name;
+      profile.title = title;
+      resident.title = title;
+      updated.push(publicBot(world, resident, profile));
+    } else {
+      unchanged.push(publicBot(world, resident, profile));
+    }
+  }
+
+  world.lastRosterSyncAt = Date.now();
+  return { added, updated, removed, unchanged };
+}
+
+export function upsertByExternalId(
+  world: World,
+  item: RosterItem,
+): { created: boolean; apiKey?: string; bot: PublicBot } {
+  const externalId = parseExternalId(item.external_id);
+  const existing = findByExternalId(world, externalId);
+  if (!existing) {
+    const created = createAgent(world, {
+      name: item.name,
+      title: item.description,
+      externalId,
+    });
+    world.lastRosterSyncAt = Date.now();
+    return { created: true, apiKey: created.apiKey, bot: publicBot(world, created.resident, created.profile) };
+  }
+  const name = (item.name ?? existing.resident.name).trim();
+  if (!name) throw Object.assign(new Error("name is required"), { statusCode: 400 });
+  const title = item.description !== undefined ? item.description.trim() : existing.profile.title;
+  existing.resident.name = name;
+  existing.profile.title = title;
+  existing.resident.title = title;
+  world.lastRosterSyncAt = Date.now();
+  return { created: false, bot: publicBot(world, existing.resident, existing.profile) };
 }
 
 export function deleteAgent(world: World, id: string): boolean {
@@ -169,7 +295,7 @@ export function keyFor(world: World, residentId: string): string | null {
   return null;
 }
 
-function sanitizeColor(color: string | undefined): string | null {
+export function sanitizeColor(color: string | undefined): string | null {
   if (!color) return null;
   return /^#[0-9a-fA-F]{6}$/.test(color) ? color : null;
 }

@@ -28,7 +28,7 @@ Unity 6 LTS (`6000.3.30f1`) + URP (SSAO, bloom / ACES, soft shadows). CC0 meshes
 
 3. Play `Assets/Scenes/Village.unity`. Controls: **WASD** pan, scroll zoom, **Q/E** 90° rotate, **R** reset.
 
-Default websocket: `ws://127.0.0.1:8787/ws`. Change it on `AppBootstrap`, or paste the HTTP URL and owner token in the in-game **Settings** panel (stored in PlayerPrefs). Click a bot (or the left roster) to open village chat. Docs: [`docs/CONNECTING_GROK_BOTS.md`](../../docs/CONNECTING_GROK_BOTS.md).
+Default websocket: `ws://127.0.0.1:8787/ws`. Change it on `AppBootstrap`, or paste the HTTP URL and owner token in the in-game **Settings** panel (stored in PlayerPrefs). The left roster is a read-only mirror of the Grok Bot app (last-sync shown). Click a bot to open village chat. **Look** edits model/colour. Docs: [`docs/CONNECTING_GROK_BOTS.md`](../../docs/CONNECTING_GROK_BOTS.md).
 
 ## Build / capture
 

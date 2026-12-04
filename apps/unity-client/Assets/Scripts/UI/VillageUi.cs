@@ -29,7 +29,6 @@ namespace Neuralis
         int _modelIndex;
         int _colorIndex;
         GameObject _previewGo;
-        string _revealedKey;
 
         Canvas _canvas;
         RectTransform _roster;
@@ -46,23 +45,19 @@ namespace Neuralis
         GameObject _typingRow;
         Text _typingText;
         Text _statusHint;
-        InputField _addName;
-        InputField _addTitle;
-        InputField _addHook;
-        InputField _addSecret;
+        Text _syncNote;
+        long _lastSyncAt;
         Text _previewLabel;
         Image _previewSwatch;
         RawImage _previewImage;
         Camera _previewCam;
         RenderTexture _previewRt;
+        Button _modelBtn;
+        Button _colorBtn;
         InputField _setUrl;
         InputField _setToken;
-        GameObject _addRoot;
-        GameObject _deleteRoot;
+        GameObject _lookRoot;
         GameObject _settingsRoot;
-        GameObject _keyRoot;
-        Text _keyText;
-        Text _deleteCopy;
 
         public IReadOnlyList<PublicBot> Bots => _bots;
         public PublicBot Selected => _selected;
@@ -114,7 +109,16 @@ namespace Neuralis
             if (_canvas != null) _canvas.worldCamera = cam;
         }
 
-        public void ApplyBots(PublicBot[] bots)
+        public void SetLastSync(long ms)
+        {
+            if (ms > 0) _lastSyncAt = ms;
+            if (_syncNote == null) return;
+            _syncNote.text = _lastSyncAt > 0
+                ? "Synced from Grok Bot  ·  " + FormatTime(_lastSyncAt)
+                : "Synced from Grok Bot";
+        }
+
+        public void ApplyBots(PublicBot[] bots, long syncedAt = 0)
         {
             EnsureLists();
             _bots.Clear();
@@ -133,6 +137,7 @@ namespace Neuralis
                     PaintChatHeader();
                 }
             }
+            if (syncedAt > 0) SetLastSync(syncedAt);
         }
 
         public async void RefreshBots()
@@ -140,7 +145,8 @@ namespace Neuralis
             try
             {
                 var json = await Api.Get("/api/v1/owner/bots");
-                ApplyBots(OwnerJson.Bots(json).bots);
+                var wrap = OwnerJson.Bots(json);
+                ApplyBots(wrap.bots, wrap.syncedAt);
                 Hint("");
             }
             catch (Exception e)
@@ -253,27 +259,21 @@ namespace Neuralis
             RebuildRoster();
         }
 
-        public void ShowAddBot()
-        {
-            HideModals();
-            _revealedKey = null;
-            _addName.text = "";
-            _addTitle.text = "";
-            _addHook.text = "";
-            _addSecret.text = "";
-            _modelIndex = 0;
-            _colorIndex = 0;
-            RefreshPreview();
-            _addRoot.SetActive(true);
-            _modal.gameObject.SetActive(true);
-        }
-
-        public void ShowDeleteConfirm()
+        public void ShowLook()
         {
             if (_selected == null) return;
             HideModals();
-            _deleteCopy.text = $"Send {_selected.name} away? Their house plot is freed and chat is purged.";
-            _deleteRoot.SetActive(true);
+            _modelIndex = Math.Max(0, Array.IndexOf(Models, _selected.model));
+            _colorIndex = 0;
+            for (var i = 0; i < Accents.Length; i++)
+            {
+                if (string.Equals(Accents[i], _selected.color, StringComparison.OrdinalIgnoreCase))
+                    _colorIndex = i;
+            }
+            if (_modelBtn != null) _modelBtn.GetComponentInChildren<Text>().text = "Model: " + Models[_modelIndex];
+            if (_colorBtn != null) _colorBtn.GetComponent<Image>().color = TownCoords.ParseHex(Accents[_colorIndex], VillageChrome.Coral);
+            RefreshPreview();
+            _lookRoot.SetActive(true);
             _modal.gameObject.SetActive(true);
         }
 
@@ -286,22 +286,11 @@ namespace Neuralis
             _modal.gameObject.SetActive(true);
         }
 
-        public void ShowKeyOnce(string key)
-        {
-            HideModals();
-            _revealedKey = key;
-            _keyText.text = key;
-            _keyRoot.SetActive(true);
-            _modal.gameObject.SetActive(true);
-        }
-
         public void HideModals()
         {
             if (_modal == null) return;
-            _addRoot.SetActive(false);
-            _deleteRoot.SetActive(false);
-            _settingsRoot.SetActive(false);
-            _keyRoot.SetActive(false);
+            if (_lookRoot != null) _lookRoot.SetActive(false);
+            if (_settingsRoot != null) _settingsRoot.SetActive(false);
             _modal.gameObject.SetActive(false);
         }
 
@@ -401,39 +390,24 @@ namespace Neuralis
             }
         }
 
-        async void SubmitAdd()
-        {
-            try
-            {
-                var body = OwnerJson.CreateBotBody(
-                    _addName.text,
-                    _addTitle.text,
-                    Accents[_colorIndex % Accents.Length],
-                    Models[_modelIndex % Models.Length],
-                    _addHook.text,
-                    _addSecret.text);
-                var json = await Api.Post("/api/v1/owner/bots", body);
-                var created = OwnerJson.Created(json);
-                if (created?.bot != null) OnBotUpsert(created.bot);
-                if (!string.IsNullOrEmpty(created?.apiKey)) ShowKeyOnce(created.apiKey);
-                else HideModals();
-                RefreshBots();
-            }
-            catch (Exception e)
-            {
-                Hint(TrimErr(e));
-            }
-        }
-
-        async void ConfirmDelete()
+        async void SaveLook()
         {
             if (_selected == null) return;
-            var id = _selected.id;
             try
             {
-                await Api.Delete($"/api/v1/owner/bots/{id}");
+                var color = Accents[_colorIndex % Accents.Length];
+                var model = Models[_modelIndex % Models.Length];
+                var json = await Api.Patch(
+                    $"/api/v1/owner/bots/{_selected.id}",
+                    "{\"color\":" + OwnerJson.Q(color) + ",\"model\":" + OwnerJson.Q(model) + "}");
+                var wrap = JsonUtility.FromJson<CreateBotResponse>(SnapshotJson.Sanitize(json));
+                if (wrap?.bot != null)
+                {
+                    OnBotUpsert(wrap.bot);
+                    _selected = wrap.bot;
+                    PaintChatHeader();
+                }
                 HideModals();
-                OnBotRemoved(id);
             }
             catch (Exception e)
             {
@@ -462,9 +436,9 @@ namespace Neuralis
             var head = VillageChrome.Label(_roster, "Head", "Bots", 22, VillageChrome.Ink);
             VillageChrome.Anchor(head.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(16, -68), new Vector2(-16, -38));
 
-            var add = VillageChrome.Btn(_roster, "Add", "Add bot", VillageChrome.Coral, Color.white);
-            VillageChrome.Anchor(add.GetComponent<RectTransform>(), new Vector2(0, 1), new Vector2(1, 1), new Vector2(16, -112), new Vector2(-16, -76));
-            add.onClick.AddListener(ShowAddBot);
+            _syncNote = VillageChrome.Label(_roster, "Sync", "Synced from Grok Bot", 12, VillageChrome.Muted);
+            VillageChrome.Anchor(_syncNote.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(16, -104), new Vector2(-16, -72));
+            SetLastSync(_lastSyncAt);
 
             var gear = VillageChrome.Btn(_roster, "Settings", "Settings", VillageChrome.ParchmentDeep, VillageChrome.Ink);
             VillageChrome.Anchor(gear.GetComponent<RectTransform>(), new Vector2(0, 0), new Vector2(1, 0), new Vector2(16, 16), new Vector2(-16, 52));
@@ -477,7 +451,7 @@ namespace Neuralis
             var scrollGo = new GameObject("List", typeof(RectTransform), typeof(Image), typeof(RectMask2D), typeof(ScrollRect));
             scrollGo.transform.SetParent(_roster, false);
             var scrollRt = scrollGo.GetComponent<RectTransform>();
-            VillageChrome.Anchor(scrollRt, Vector2.zero, Vector2.one, new Vector2(8, 64), new Vector2(-8, -124));
+            VillageChrome.Anchor(scrollRt, Vector2.zero, Vector2.one, new Vector2(8, 64), new Vector2(-8, -112));
             scrollGo.GetComponent<Image>().color = new Color(1, 1, 1, 0.04f);
             scrollGo.GetComponent<Image>().raycastTarget = true;
             var content = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
@@ -525,9 +499,9 @@ namespace Neuralis
             _chatTitle = VillageChrome.Label(header.transform, "Title", "", 13, VillageChrome.Muted);
             VillageChrome.Anchor(_chatTitle.rectTransform, new Vector2(0, 0), new Vector2(1, 0.5f), new Vector2(40, 4), new Vector2(-128, 0));
 
-            var more = VillageChrome.Btn(header.transform, "Menu", "Delete", VillageChrome.Coral, Color.white);
+            var more = VillageChrome.Btn(header.transform, "Menu", "Look", VillageChrome.Teal, Color.white);
             VillageChrome.Anchor(more.GetComponent<RectTransform>(), new Vector2(1, 0.18f), new Vector2(1, 0.82f), new Vector2(-118, 0), new Vector2(-40, 0));
-            more.onClick.AddListener(ShowDeleteConfirm);
+            more.onClick.AddListener(ShowLook);
 
             var close = VillageChrome.Btn(header.transform, "Close", "✕", VillageChrome.Cream, VillageChrome.Ink);
             VillageChrome.Anchor(close.GetComponent<RectTransform>(), new Vector2(1, 0.18f), new Vector2(1, 0.82f), new Vector2(-34, 0), new Vector2(-8, 0));
@@ -577,14 +551,10 @@ namespace Neuralis
             VillageChrome.Stretch(_modal);
             dim.gameObject.AddComponent<Button>().onClick.AddListener(HideModals);
 
-            _addRoot = Card(_modal, "AddBot", new Vector2(520, 560));
-            BuildAdd(_addRoot.transform);
-            _deleteRoot = Card(_modal, "Delete", new Vector2(420, 220));
-            BuildDelete(_deleteRoot.transform);
+            _lookRoot = Card(_modal, "Look", new Vector2(460, 340));
+            BuildLook(_lookRoot.transform);
             _settingsRoot = Card(_modal, "Settings", new Vector2(460, 280));
             BuildSettings(_settingsRoot.transform);
-            _keyRoot = Card(_modal, "ApiKey", new Vector2(520, 280));
-            BuildKey(_keyRoot.transform);
         }
 
         GameObject Card(Transform parent, string name, Vector2 size)
@@ -598,42 +568,31 @@ namespace Neuralis
             return img.gameObject;
         }
 
-        void BuildAdd(Transform root)
+        void BuildLook(Transform root)
         {
-            var title = VillageChrome.Label(root, "T", "Add a village bot", 22, VillageChrome.Ink, TextAnchor.MiddleLeft);
+            var title = VillageChrome.Label(root, "T", "Appearance", 22, VillageChrome.Ink, TextAnchor.MiddleLeft);
             VillageChrome.Anchor(title.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(20, -48), new Vector2(-20, -12));
 
-            _addName = VillageChrome.Field(root, "Name", "Name", false);
-            VillageChrome.Anchor(_addName.GetComponent<RectTransform>(), new Vector2(0, 1), new Vector2(0.58f, 1), new Vector2(20, -96), new Vector2(-8, -56));
-            _addTitle = VillageChrome.Field(root, "Title", "Title / description", false);
-            VillageChrome.Anchor(_addTitle.GetComponent<RectTransform>(), new Vector2(0, 1), new Vector2(0.58f, 1), new Vector2(20, -144), new Vector2(-8, -104));
-
-            var modelBtn = VillageChrome.Btn(root, "Model", "Model: Mage", VillageChrome.ParchmentDeep, VillageChrome.Ink);
-            VillageChrome.Anchor(modelBtn.GetComponent<RectTransform>(), new Vector2(0, 1), new Vector2(0.58f, 1), new Vector2(20, -192), new Vector2(-8, -152));
-            modelBtn.onClick.AddListener(() =>
+            _modelBtn = VillageChrome.Btn(root, "Model", "Model: Mage", VillageChrome.ParchmentDeep, VillageChrome.Ink);
+            VillageChrome.Anchor(_modelBtn.GetComponent<RectTransform>(), new Vector2(0, 1), new Vector2(0.55f, 1), new Vector2(20, -104), new Vector2(-8, -60));
+            _modelBtn.onClick.AddListener(() =>
             {
                 _modelIndex = (_modelIndex + 1) % Models.Length;
-                modelBtn.GetComponentInChildren<Text>().text = "Model: " + Models[_modelIndex];
+                _modelBtn.GetComponentInChildren<Text>().text = "Model: " + Models[_modelIndex];
                 RefreshPreview();
             });
 
-            var colorBtn = VillageChrome.Btn(root, "Color", "Accent colour", VillageChrome.Coral, Color.white);
-            VillageChrome.Anchor(colorBtn.GetComponent<RectTransform>(), new Vector2(0, 1), new Vector2(0.58f, 1), new Vector2(20, -240), new Vector2(-8, -200));
-            colorBtn.onClick.AddListener(() =>
+            _colorBtn = VillageChrome.Btn(root, "Color", "Accent colour", VillageChrome.Coral, Color.white);
+            VillageChrome.Anchor(_colorBtn.GetComponent<RectTransform>(), new Vector2(0, 1), new Vector2(0.55f, 1), new Vector2(20, -156), new Vector2(-8, -112));
+            _colorBtn.onClick.AddListener(() =>
             {
                 _colorIndex = (_colorIndex + 1) % Accents.Length;
-                colorBtn.GetComponent<Image>().color = TownCoords.ParseHex(Accents[_colorIndex], VillageChrome.Coral);
+                _colorBtn.GetComponent<Image>().color = TownCoords.ParseHex(Accents[_colorIndex], VillageChrome.Coral);
                 RefreshPreview();
             });
 
-            _addHook = VillageChrome.Field(root, "Hook", "Brain webhook URL (optional)", false);
-            VillageChrome.Anchor(_addHook.GetComponent<RectTransform>(), new Vector2(0, 1), new Vector2(1, 1), new Vector2(20, -288), new Vector2(-20, -248));
-            _addSecret = VillageChrome.Field(root, "Secret", "Webhook secret", false);
-            VillageChrome.Anchor(_addSecret.GetComponent<RectTransform>(), new Vector2(0, 1), new Vector2(1, 1), new Vector2(20, -336), new Vector2(-20, -296));
-            _addSecret.contentType = InputField.ContentType.Password;
-
             var preview = VillageChrome.Panel(root, "Preview", VillageChrome.Cream);
-            VillageChrome.Anchor(preview.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-190, -240), new Vector2(-20, -56));
+            VillageChrome.Anchor(preview.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-170, -200), new Vector2(-20, -48));
             _previewSwatch = preview;
             var rawGo = new GameObject("Raw", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
             rawGo.transform.SetParent(preview.transform, false);
@@ -642,26 +601,12 @@ namespace Neuralis
             _previewLabel = VillageChrome.Label(preview.transform, "P", "Mage", 13, VillageChrome.Ink, TextAnchor.LowerCenter);
             VillageChrome.Anchor(_previewLabel.rectTransform, new Vector2(0, 0), new Vector2(1, 0), new Vector2(6, 4), new Vector2(-6, 26));
 
-            var hint = VillageChrome.Label(root, "Hint", "The API key is shown once. Paste it into the Grok bot. Docs: docs/CONNECTING_GROK_BOTS.md", 13, VillageChrome.Muted);
+            var hint = VillageChrome.Label(root, "Hint", "Create and delete bots in the Grok Bot app. The village mirrors that roster.", 13, VillageChrome.Muted);
             VillageChrome.Anchor(hint.rectTransform, new Vector2(0, 0), new Vector2(1, 0), new Vector2(20, 64), new Vector2(-20, 120));
 
-            var create = VillageChrome.Btn(root, "Create", "Create bot", VillageChrome.Teal, Color.white);
-            VillageChrome.Anchor(create.GetComponent<RectTransform>(), new Vector2(0, 0), new Vector2(1, 0), new Vector2(20, 16), new Vector2(-20, 56));
-            create.onClick.AddListener(SubmitAdd);
-        }
-
-        void BuildDelete(Transform root)
-        {
-            var t = VillageChrome.Label(root, "T", "Delete bot", 20, VillageChrome.Ink);
-            VillageChrome.Anchor(t.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(20, -48), new Vector2(-20, -12));
-            _deleteCopy = VillageChrome.Label(root, "C", "", 15, VillageChrome.Muted);
-            VillageChrome.Anchor(_deleteCopy.rectTransform, new Vector2(0, 0.35f), new Vector2(1, 0.75f), new Vector2(20, 0), new Vector2(-20, 0));
-            var cancel = VillageChrome.Btn(root, "Cancel", "Keep them", VillageChrome.ParchmentDeep, VillageChrome.Ink);
-            VillageChrome.Anchor(cancel.GetComponent<RectTransform>(), new Vector2(0, 0), new Vector2(0.5f, 0), new Vector2(16, 16), new Vector2(-6, 56));
-            cancel.onClick.AddListener(HideModals);
-            var ok = VillageChrome.Btn(root, "Ok", "Delete", VillageChrome.Coral, Color.white);
-            VillageChrome.Anchor(ok.GetComponent<RectTransform>(), new Vector2(0.5f, 0), new Vector2(1, 0), new Vector2(6, 16), new Vector2(-16, 56));
-            ok.onClick.AddListener(ConfirmDelete);
+            var save = VillageChrome.Btn(root, "Save", "Save look", VillageChrome.Teal, Color.white);
+            VillageChrome.Anchor(save.GetComponent<RectTransform>(), new Vector2(0, 0), new Vector2(1, 0), new Vector2(20, 16), new Vector2(-20, 56));
+            save.onClick.AddListener(SaveLook);
         }
 
         void BuildSettings(Transform root)
@@ -676,26 +621,6 @@ namespace Neuralis
             var save = VillageChrome.Btn(root, "Save", "Save", VillageChrome.Teal, Color.white);
             VillageChrome.Anchor(save.GetComponent<RectTransform>(), new Vector2(0, 0), new Vector2(1, 0), new Vector2(20, 16), new Vector2(-20, 56));
             save.onClick.AddListener(SaveSettings);
-        }
-
-        void BuildKey(Transform root)
-        {
-            var t = VillageChrome.Label(root, "T", "Bot API key — copy it now", 20, VillageChrome.Ink);
-            VillageChrome.Anchor(t.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(20, -48), new Vector2(-20, -12));
-            _keyText = VillageChrome.Label(root, "Key", "", 14, VillageChrome.Ink);
-            VillageChrome.Anchor(_keyText.rectTransform, new Vector2(0, 0.38f), new Vector2(1, 0.78f), new Vector2(20, 0), new Vector2(-20, 0));
-            _keyText.horizontalOverflow = HorizontalWrapMode.Wrap;
-            var copy = VillageChrome.Btn(root, "Copy", "Copy key", VillageChrome.Teal, Color.white);
-            VillageChrome.Anchor(copy.GetComponent<RectTransform>(), new Vector2(0, 0), new Vector2(0.5f, 0), new Vector2(16, 16), new Vector2(-6, 56));
-            copy.onClick.AddListener(() =>
-            {
-                if (!string.IsNullOrEmpty(_revealedKey)) GUIUtility.systemCopyBuffer = _revealedKey;
-            });
-            var done = VillageChrome.Btn(root, "Done", "Done", VillageChrome.ParchmentDeep, VillageChrome.Ink);
-            VillageChrome.Anchor(done.GetComponent<RectTransform>(), new Vector2(0.5f, 0), new Vector2(1, 0), new Vector2(6, 16), new Vector2(-16, 56));
-            done.onClick.AddListener(HideModals);
-            var hint = VillageChrome.Label(root, "H", "Put this key on the Grok bot. See docs/CONNECTING_GROK_BOTS.md", 13, VillageChrome.Muted);
-            VillageChrome.Anchor(hint.rectTransform, new Vector2(0, 0), new Vector2(1, 0), new Vector2(20, 60), new Vector2(-20, 100));
         }
 
         void RefreshPreview()
@@ -729,7 +654,7 @@ namespace Neuralis
             try
             {
                 _previewGo = StylizedKit.Humanoid(null, pos, color, model);
-                _previewGo.name = "AddBotPreview";
+                _previewGo.name = "LookPreview";
                 var lightGo = new GameObject("PreviewLight");
                 lightGo.transform.SetParent(_previewGo.transform, false);
                 var light = lightGo.AddComponent<Light>();
@@ -914,7 +839,7 @@ namespace Neuralis
             try
             {
                 var dt = DateTimeOffset.FromUnixTimeMilliseconds(ms).ToLocalTime();
-                return dt.ToString("HH:mm");
+                return dt.ToString("d MMM, HH:mm");
             }
             catch
             {

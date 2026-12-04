@@ -23,6 +23,7 @@ namespace Neuralis
         public event Action<string, bool, string> Typing;
         public event Action<PublicBot> BotUpsert;
         public event Action<string> BotRemoved;
+        public event Action<long> RosterSync;
 
         readonly StringBuilder _buf = new();
 #if !UNITY_WEBGL || UNITY_EDITOR
@@ -106,7 +107,7 @@ namespace Neuralis
         {
             if (string.IsNullOrEmpty(json)) return;
             var type = PeekType(json);
-            if (type == "chat_message" || type == "typing" || type == "bot_upsert" || type == "bot_removed")
+            if (type == "chat_message" || type == "typing" || type == "bot_upsert" || type == "bot_removed" || type == "roster_sync")
             {
                 try
                 {
@@ -116,6 +117,7 @@ namespace Neuralis
                     else if (type == "typing") Typing?.Invoke(msg.botId, msg.active, msg.status);
                     else if (type == "bot_upsert" && msg.bot != null) BotUpsert?.Invoke(msg.bot);
                     else if (type == "bot_removed") BotRemoved?.Invoke(msg.botId);
+                    else if (type == "roster_sync") RosterSync?.Invoke(msg.syncedAt);
                 }
                 catch (Exception e)
                 {

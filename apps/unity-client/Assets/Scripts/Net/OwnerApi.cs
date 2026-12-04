@@ -89,6 +89,7 @@ namespace Neuralis
     public class BotsResponse
     {
         public PublicBot[] bots;
+        public long syncedAt;
     }
 
     [Serializable]

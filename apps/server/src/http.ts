@@ -9,10 +9,23 @@ import {
   type BotClientMessage,
   type CreateBotRequest,
   type RegisterRequest,
+  type RosterEntry,
   type Resident,
 } from "@neuralis/shared";
 import { applyAction } from "./actions.js";
-import { createAgent, deleteAgent, keyFor, parseBrain, parseModel, publicBot } from "./bots.js";
+import {
+  createAgent,
+  deleteAgent,
+  findByExternalId,
+  keyFor,
+  parseBrain,
+  parseExternalId,
+  parseModel,
+  publicBot,
+  sanitizeColor,
+  syncRoster,
+  upsertByExternalId,
+} from "./bots.js";
 import { ChatStore } from "./chatStore.js";
 import { observe } from "./observe.js";
 import { buildWebhookPayload, deliverWebhook } from "./webhooks.js";
@@ -85,6 +98,38 @@ export async function buildServer(world: World, opts?: ServerOptions) {
     return observe(world, resident);
   });
 
+  app.patch("/api/v1/me", async (req, reply) => {
+    const resident = auth(world, req.headers.authorization);
+    if (!resident) return reply.code(401).send({ error: "Invalid or missing API key" });
+    const profile = world.botProfiles.get(resident.id);
+    if (!profile) return reply.code(404).send({ error: "Bot profile missing" });
+    const body = (req.body ?? {}) as CreateBotRequest & {
+      webhook_url?: string;
+      webhook_secret?: string;
+      signature_header?: string;
+    };
+    const brainRaw =
+      body.brain !== undefined
+        ? body.brain
+        : body.webhook_url || body.webhook_secret
+          ? {
+              webhook_url: body.webhook_url ?? "",
+              webhook_secret: body.webhook_secret ?? "",
+              signature_header: body.signature_header,
+            }
+          : undefined;
+    if (brainRaw !== undefined) profile.brain = parseBrain(brainRaw);
+    const color = sanitizeColor(body.color);
+    if (color) resident.color = color;
+    if (body.model) {
+      profile.model = parseModel(body.model);
+      resident.model = profile.model;
+    }
+    touch(resident);
+    emit({ type: "bot_upsert", bot: publicBot(world, resident, profile) });
+    return { ok: true, bot: publicBot(world, resident, profile), you: resident };
+  });
+
   app.post("/api/v1/actions", async (req, reply) => {
     const resident = auth(world, req.headers.authorization);
     if (!resident) return reply.code(401).send({ error: "Invalid or missing API key" });
@@ -102,12 +147,13 @@ export async function buildServer(world: World, opts?: ServerOptions) {
 
   app.get("/api/v1/owner/me", async (req, reply) => {
     if (!requireOwner(req, reply, ownerToken)) return;
-    return { ok: true, publicBase };
+    return { ok: true, publicBase, syncedAt: world.lastRosterSyncAt || null };
   });
 
   app.get("/api/v1/owner/bots", async (req, reply) => {
     if (!requireOwner(req, reply, ownerToken)) return;
     return {
+      syncedAt: world.lastRosterSyncAt || null,
       bots: [...world.residents.values()]
         .filter((r) => r.kind === "agent")
         .map((r) => {
@@ -116,6 +162,76 @@ export async function buildServer(world: World, opts?: ServerOptions) {
         })
         .filter(Boolean),
     };
+  });
+
+  app.put("/api/v1/owner/roster", async (req, reply) => {
+    if (!requireOwner(req, reply, ownerToken)) return;
+    const body = (req.body ?? {}) as { bots?: RosterEntry[] };
+    const items = Array.isArray(body.bots) ? body.bots : Array.isArray(req.body) ? (req.body as RosterEntry[]) : [];
+    try {
+      const result = syncRoster(world, items);
+      for (const row of result.removed) {
+        chat.purgeBot(row.id);
+        emit({ type: "bot_removed", botId: row.id });
+      }
+      for (const row of result.added) emit({ type: "bot_upsert", bot: row.bot });
+      for (const bot of result.updated) emit({ type: "bot_upsert", bot });
+      emit({ type: "roster_sync", syncedAt: world.lastRosterSyncAt });
+      return {
+        syncedAt: world.lastRosterSyncAt,
+        added: result.added.map((r) => ({ bot: r.bot, apiKey: r.apiKey })),
+        updated: result.updated,
+        removed: result.removed,
+        unchanged: result.unchanged,
+      };
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      return reply.code(status).send({ error: err instanceof Error ? err.message : "sync failed" });
+    }
+  });
+
+  app.put("/api/v1/owner/roster/:externalId", async (req, reply) => {
+    if (!requireOwner(req, reply, ownerToken)) return;
+    const { externalId } = req.params as { externalId: string };
+    const body = (req.body ?? {}) as RosterEntry;
+    try {
+      const result = upsertByExternalId(world, {
+        external_id: body.external_id || externalId,
+        name: body.name,
+        description: body.description,
+      });
+      emit({ type: "bot_upsert", bot: result.bot });
+      emit({ type: "roster_sync", syncedAt: world.lastRosterSyncAt });
+      return {
+        syncedAt: world.lastRosterSyncAt,
+        created: result.created,
+        apiKey: result.apiKey,
+        bot: result.bot,
+      };
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      return reply.code(status).send({ error: err instanceof Error ? err.message : "upsert failed" });
+    }
+  });
+
+  app.delete("/api/v1/owner/roster/:externalId", async (req, reply) => {
+    if (!requireOwner(req, reply, ownerToken)) return;
+    const { externalId } = req.params as { externalId: string };
+    try {
+      const found = findByExternalId(world, parseExternalId(externalId));
+      if (!found) return reply.code(404).send({ error: "Bot not found" });
+      const id = found.resident.id;
+      const name = found.resident.name;
+      deleteAgent(world, id);
+      chat.purgeBot(id);
+      world.lastRosterSyncAt = Date.now();
+      emit({ type: "bot_removed", botId: id });
+      emit({ type: "roster_sync", syncedAt: world.lastRosterSyncAt });
+      return { ok: true, removed: { id, externalId: parseExternalId(externalId), name } };
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode ?? 400;
+      return reply.code(status).send({ error: err instanceof Error ? err.message : "delete failed" });
+    }
   });
 
   app.post("/api/v1/owner/bots", async (req, reply) => {
@@ -127,6 +243,7 @@ export async function buildServer(world: World, opts?: ServerOptions) {
         title: body.title,
         color: body.color,
         model: body.model,
+        externalId: body.external_id,
         brain: parseBrain(body.brain),
       });
       emit({ type: "bot_upsert", bot: publicBot(world, created.resident, created.profile) });

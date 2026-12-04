@@ -14,6 +14,7 @@ namespace Neuralis
         public bool active;
         public string status;
         public PublicBot bot;
+        public long syncedAt;
     }
 
     [Serializable]
@@ -53,6 +54,7 @@ namespace Neuralis
     public class PublicBot
     {
         public string id;
+        public string externalId;
         public string name;
         public string title;
         public string color;

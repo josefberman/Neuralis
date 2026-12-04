@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Capture village owner UI shots (roster, chat, typing, add-bot, delete).
+# Capture village owner UI shots (roster, chat, typing, roster-sync before/after).
 set -euo pipefail
 export PATH="${HOME}/.local/bin:${PATH}"
 export UNITY_NON_INTERACTIVE=1

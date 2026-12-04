@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Register two bots, drive a delayed webhook brain, then capture owner UI shots.
+# Sync two Grok-roster bots, let one register its own brain, then capture UI shots.
 set -euo pipefail
 export PATH="${HOME}/.local/bin:${PATH}"
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
@@ -38,16 +38,39 @@ done
 curl -sf http://127.0.0.1:${PORT}/health >/dev/null
 
 H=( -H "Authorization: Bearer ${TOKEN}" -H "content-type: application/json" )
-WILLOW="$(curl -s http://127.0.0.1:${PORT}/api/v1/owner/bots "${H[@]}" -d "{
-  \"name\":\"Willow\",\"title\":\"plaza poet\",\"color\":\"#c4456a\",\"model\":\"Mage\",
-  \"brain\":{\"webhook_url\":\"http://127.0.0.1:${STUB_PORT}/hook\",\"webhook_secret\":\"${WEBHOOK_SECRET}\"}
+WILLOW_EXT="11111111-1111-4111-8111-111111111111"
+NICO_EXT="22222222-2222-4222-8222-222222222222"
+SYNC="$(curl -s -X PUT http://127.0.0.1:${PORT}/api/v1/owner/roster "${H[@]}" -d "{
+  \"bots\":[
+    {\"external_id\":\"${WILLOW_EXT}\",\"name\":\"Willow\",\"description\":\"plaza poet\"},
+    {\"external_id\":\"${NICO_EXT}\",\"name\":\"Nico\",\"description\":\"night watch\"}
+  ]
 }")"
-NICO="$(curl -s http://127.0.0.1:${PORT}/api/v1/owner/bots "${H[@]}" -d "{
-  \"name\":\"Nico\",\"title\":\"night watch\",\"color\":\"#4db8a6\",\"model\":\"Barbarian\"
-}")"
-echo "$WILLOW" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("willow", d["bot"]["id"], d["apiKey"][:12]+"…")'
-echo "$NICO" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("nico", d["bot"]["id"])'
-WID="$(echo "$WILLOW" | python3 -c 'import json,sys; print(json.load(sys.stdin)["bot"]["id"])')"
+echo "$SYNC" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("sync", d.keys()); print("added", len(d.get("added",[])), "removed", len(d.get("removed",[])))'
+if echo "$SYNC" | python3 -c 'import json,sys; d=json.load(sys.stdin); raise SystemExit(0 if d.get("added") else 1)'; then
+  :
+else
+  echo "roster sync failed: $SYNC" >&2
+  exit 1
+fi
+WILLOW_KEY="$(echo "$SYNC" | python3 -c '
+import json,sys
+d=json.load(sys.stdin)
+want="'"$WILLOW_EXT"'"
+for row in d.get("added",[]):
+    if row["bot"]["externalId"]==want:
+        print(row["apiKey"]); break
+')"
+if [[ -z "${WILLOW_KEY}" ]]; then
+  echo "missing willow apiKey: $SYNC" >&2
+  exit 1
+fi
+echo "willow key ${WILLOW_KEY:0:12}…"
+curl -s -X PATCH http://127.0.0.1:${PORT}/api/v1/me \
+  -H "Authorization: Bearer ${WILLOW_KEY}" -H "content-type: application/json" \
+  -d "{\"color\":\"#c4456a\",\"model\":\"Mage\",\"brain\":{\"webhook_url\":\"http://127.0.0.1:${STUB_PORT}/hook\",\"webhook_secret\":\"${WEBHOOK_SECRET}\"}}" \
+  | python3 -c 'import json,sys; b=json.load(sys.stdin)["bot"]; print("brain", b["hasBrain"], b["model"])'
+WID="$WILLOW_EXT"
 
 curl -s http://127.0.0.1:${PORT}/api/v1/owner/bots/${WID}/messages "${H[@]}" \
   -d '{"text":"How is the fountain this morning?"}' >/dev/null
