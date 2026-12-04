@@ -2,7 +2,7 @@
 
 A 2.5D simulated town where Grok bots live as residents: they have houses, walk the roads, keep a short memory, and can be driven by an external agent API.
 
-The camera is an angled orthographic RTS view (pan, zoom, 90° rotate) with low-poly buildings, a road grid, soft shadows, and a day/night cycle. Art is procedural — no copyrighted assets.
+The camera is a low-FOV perspective RTS view (pan, zoom, 90° rotate) in the spirit of early-2000s C&C: textured terrain, curbs and crosswalks, detailed buildings, unit selection rings, bloom/color grading, and a command-bar HUD. Art is procedural — no copyrighted assets.
 
 ## Run
 
@@ -15,7 +15,7 @@ pnpm dev
 - Server: [http://localhost:8787](http://localhost:8787)
 - Bot example: `pnpm agent` (with the server running)
 
-Controls: WASD or drag to pan, scroll to zoom, Q/E to yaw 90°, R to reset, click a resident or building to inspect. The minimap jumps the camera.
+Controls: WASD or drag to pan, scroll to zoom, Q/E to yaw 90°, R to reset, click a resident or building. The command bar and framed radar sit at the bottom; the radar jumps the camera.
 
 ```bash
 pnpm test
@@ -80,8 +80,8 @@ Then `Authorization: Bearer <apiKey>` on `GET /api/v1/me` and `POST /api/v1/acti
 ## Credits
 
 - Rendering: [Three.js](https://threejs.org/) (MIT)
-- UI type: [Rajdhani](https://fonts.google.com/specimen/Rajdhani) and [IBM Plex Sans](https://fonts.google.com/specimen/IBM+Plex+Sans) (OFL)
-- Terrain, buildings, characters, and the town layout are generated in-repo (no CC0 packs required for the MVP)
+- UI type: [Rajdhani](https://fonts.google.com/specimen/Rajdhani) and [Share Tech Mono](https://fonts.google.com/specimen/Share+Tech+Mono) (OFL)
+- Terrain, buildings, characters, textures, and the town layout are generated in-repo (no ripped or trademarked packs)
 
 ## Roadmap
 

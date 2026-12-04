@@ -4,33 +4,24 @@ const ELEVATION = THREE.MathUtils.degToRad(54);
 const START_AZIMUTH = THREE.MathUtils.degToRad(45);
 
 export class IsoCamera {
-  readonly camera: THREE.OrthographicCamera;
+  readonly camera: THREE.PerspectiveCamera;
   readonly target = new THREE.Vector3(38, 0, 38);
   azimuth = START_AZIMUTH;
-  distance = 34;
-  private aspect = 1;
+  distance = 98;
   private rotatingTo: number | null = null;
 
   constructor(aspect: number) {
-    this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
-    this.setAspect(aspect);
+    this.camera = new THREE.PerspectiveCamera(42, aspect, 0.4, 520);
     this.apply();
   }
 
   setAspect(aspect: number): void {
-    this.aspect = aspect;
-    const h = this.distance;
-    const w = h * aspect;
-    this.camera.left = -w;
-    this.camera.right = w;
-    this.camera.top = h;
-    this.camera.bottom = -h;
+    this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
   }
 
   zoom(delta: number): void {
-    this.distance = THREE.MathUtils.clamp(this.distance * (1 + delta), 16, 80);
-    this.setAspect(this.aspect);
+    this.distance = THREE.MathUtils.clamp(this.distance * (1 + delta), 24, 150);
   }
 
   rotateStep(dir: 1 | -1): void {
@@ -42,9 +33,8 @@ export class IsoCamera {
   reset(): void {
     this.azimuth = START_AZIMUTH;
     this.rotatingTo = null;
-    this.distance = 34;
+    this.distance = 98;
     this.target.set(38, 0, 38);
-    this.setAspect(this.aspect);
   }
 
   panScreen(dx: number, dy: number): void {
@@ -54,7 +44,7 @@ export class IsoCamera {
     forward.y = 0;
     forward.normalize();
     right.crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
-    const scale = this.distance * 0.0024;
+    const scale = this.distance * 0.0018;
     this.target.addScaledVector(right, -dx * scale);
     this.target.addScaledVector(forward, dy * scale);
   }
@@ -88,7 +78,7 @@ export class IsoCamera {
   }
 
   private apply(): void {
-    const r = 90;
+    const r = this.distance;
     const x = this.target.x + Math.sin(this.azimuth) * Math.cos(ELEVATION) * r;
     const y = this.target.y + Math.sin(ELEVATION) * r;
     const z = this.target.z + Math.cos(this.azimuth) * Math.cos(ELEVATION) * r;

@@ -4,10 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Neuralis</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500&family=Rajdhani:wght@600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Share+Tech+Mono&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/src/style.css" />
@@ -16,27 +17,50 @@
     <div id="app">
       <canvas id="view"></canvas>
       <div id="labels"></div>
+      <div id="vignette"></div>
+
       <header id="topbar">
-        <div class="brand">
-          <span class="mark">N</span>
+        <div class="faction">
+          <span class="crest">N</span>
           <div>
-            <h1>Neuralis</h1>
-            <p>Town feed</p>
+            <div class="faction-name">Neuralis</div>
+            <div class="faction-sub">Command net</div>
           </div>
         </div>
-        <div id="clock" class="clock">Day 1 · 07:00</div>
-        <div id="phase" class="phase">Morning</div>
+        <div class="res-strip">
+          <div class="res"><span class="res-k">DAY</span><span id="res-day">1</span></div>
+          <div class="res"><span class="res-k">CLOCK</span><span id="clock">07:00</span></div>
+          <div class="res"><span class="res-k">PHASE</span><span id="phase">Morning</span></div>
+          <div class="res"><span class="res-k">POP</span><span id="res-pop">0</span></div>
+          <div class="res"><span class="res-k">LOTS</span><span id="res-lots">0</span></div>
+        </div>
+        <div id="status" class="link-status">Connecting…</div>
       </header>
-      <aside id="inspector" class="panel hidden">
-        <button id="close-inspector" type="button" aria-label="Close">×</button>
-        <div id="inspector-body"></div>
-      </aside>
-      <canvas id="minimap" width="180" height="180"></canvas>
-      <footer id="ticker"></footer>
-      <div id="help">
-        WASD / drag pan · scroll zoom · Q E rotate · R reset · click a resident or building
-      </div>
-      <div id="status">Connecting to town…</div>
+
+      <footer id="command">
+        <div class="portrait-wrap">
+          <div id="portrait" class="portrait"></div>
+          <div class="portrait-cap" id="portrait-cap">NO UNIT</div>
+        </div>
+        <div class="cmd-info">
+          <div class="cmd-title" id="cmd-title">Select a resident or structure</div>
+          <div class="cmd-meta" id="cmd-meta">WASD pan · scroll zoom · Q/E rotate · R reset</div>
+          <div class="cmd-log" id="cmd-log"></div>
+        </div>
+        <div class="cmd-grid" id="cmd-grid">
+          <button type="button" disabled>MOVE</button>
+          <button type="button" disabled>ENTER</button>
+          <button type="button" disabled>SAY</button>
+          <button type="button" disabled>HOME</button>
+          <button type="button" disabled>WORK</button>
+          <button type="button" disabled>HOLD</button>
+        </div>
+        <div class="radar">
+          <div class="radar-label">SECTOR</div>
+          <canvas id="minimap" width="196" height="196"></canvas>
+        </div>
+      </footer>
+      <div id="ticker"></div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

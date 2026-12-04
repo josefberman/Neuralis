@@ -4,23 +4,26 @@ import type { Place, WorldSnapshot } from "@neuralis/shared";
 import { IsoCamera } from "./camera.js";
 import { DayNight, isNight } from "./lighting.js";
 import { buildTerrain, setLamps } from "./terrain.js";
-import { buildPlace, setWindows } from "./buildings.js";
+import { buildPlace, houseBodyMaterial, setWindows } from "./buildings.js";
 import { createCharacter, syncCharacter } from "./characters.js";
 import { connectWorld } from "./net.js";
+import { PostStack } from "./post.js";
+import { makeAtlas } from "./textures.js";
 import { bindUi, drawMinimap, pickFromMinimap, type Selection } from "./ui.js";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#view")!;
 const minimap = document.querySelector<HTMLCanvasElement>("#minimap")!;
 const labelLayer = document.querySelector<HTMLDivElement>("#labels")!;
 const ui = bindUi();
+const atlas = makeAtlas();
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.18;
+renderer.toneMappingExposure = 1.22;
 
 const labels = new CSS2DRenderer({ element: labelLayer });
 labels.setSize(innerWidth, innerHeight);
@@ -28,6 +31,7 @@ labels.setSize(innerWidth, innerHeight);
 const scene = new THREE.Scene();
 const iso = new IsoCamera(innerWidth / innerHeight);
 const dayNight = new DayNight(scene);
+const post = new PostStack(renderer, scene, iso.camera);
 
 const keys = { w: false, a: false, s: false, d: false };
 let dragging = false;
@@ -51,10 +55,10 @@ connectWorld(
   (snap) => {
     world = snap;
     if (!builtMap) {
-      terrain = buildTerrain(snap.map, snap.places);
+      terrain = buildTerrain(snap.map, snap.places, atlas);
       scene.add(terrain);
       for (const p of snap.places) {
-        const mesh = buildPlace(p);
+        const mesh = buildPlace(p, atlas);
         placeMeshes.set(p.id, mesh);
         scene.add(mesh);
       }
@@ -110,39 +114,24 @@ function syncWorld(snap: WorldSnapshot): void {
   ui.show(selection, snap);
 }
 
-function houseBodyMaterial(root: THREE.Object3D): THREE.MeshStandardMaterial | null {
-  let found: THREE.MeshStandardMaterial | null = null;
-  root.traverse((obj) => {
-    if (found) return;
-    const mesh = obj as THREE.Mesh;
-    if (!mesh.isMesh) return;
-    const mat = mesh.material as THREE.MeshStandardMaterial;
-    if (mesh.geometry instanceof THREE.BoxGeometry) {
-      const p = mesh.geometry.parameters;
-      if (p.height > 1.4 && p.width > 2) found = mat;
-    }
-  });
-  return found;
-}
-
 function makeTag(cls: string, text: string): CSS2DObject {
   const el = document.createElement("div");
   el.className = cls;
   el.textContent = text;
   const obj = new CSS2DObject(el);
-  obj.position.set(0, 1.75, 0);
+  obj.position.set(0, 1.85, 0);
   return obj;
 }
 
-function showSpeech(id: string, text: string, tick: number): void {
+function showSpeech(id: string, text: string, until: number): void {
   const person = people.get(id);
   if (!person) return;
   const existing = speechTags.get(id);
   if (existing) person.remove(existing.obj);
   const tag = makeTag("speech", text);
-  tag.position.set(0, 1.85, 0);
+  tag.position.set(0, 2.05, 0);
   person.add(tag);
-  speechTags.set(id, { obj: tag, until: tick + 40 });
+  speechTags.set(id, { obj: tag, until });
 }
 
 function layout(): void {
@@ -150,6 +139,7 @@ function layout(): void {
   const h = innerHeight;
   renderer.setSize(w, h, false);
   labels.setSize(w, h);
+  post.setSize(w, h);
   iso.setAspect(w / h);
 }
 
@@ -184,18 +174,18 @@ canvas.addEventListener("pointerup", () => {
 });
 canvas.addEventListener("pointermove", (e) => {
   if (!dragging) return;
-  if (e.buttons & 2 || e.buttons & 4 || e.shiftKey || e.altKey) {
-    iso.panScreen(e.clientX - lastX, e.clientY - lastY);
-  } else if (e.buttons & 1) {
+  if (e.buttons & 2 || e.buttons & 4 || e.shiftKey || e.altKey || e.buttons & 1) {
     iso.panScreen(e.clientX - lastX, e.clientY - lastY);
   }
   lastX = e.clientX;
   lastY = e.clientY;
 });
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-canvas.addEventListener(
+window.addEventListener(
   "wheel",
   (e) => {
+    const t = e.target;
+    if (t instanceof Node && (minimap.contains(t) || document.querySelector("#command")?.contains(t))) return;
     e.preventDefault();
     iso.zoom(e.deltaY > 0 ? 0.08 : -0.08);
   },
@@ -237,11 +227,14 @@ function tick(): void {
     const { phase } = dayNight.apply(world.timeOfDay, scene);
     ui.setClock(world, phase);
     const night = isNight(world.timeOfDay);
+    const dusk = phase === "Dusk" || phase === "Dawn";
     setWindows(night);
     if (terrain) setLamps(terrain, night);
+    post.applyNight(night, dusk);
+    const selectedId = selection?.kind === "resident" ? selection.id : null;
     for (const r of world.residents) {
       const g = people.get(r.id);
-      if (g) syncCharacter(g, r, t);
+      if (g) syncCharacter(g, r, t, selectedId, iso.camera);
     }
     for (const [id, sp] of speechTags) {
       if (performance.now() > sp.until) {
@@ -252,7 +245,7 @@ function tick(): void {
     drawMinimap(minimap, world, { x: iso.target.x, z: iso.target.z });
     refreshHouseColors(world.places);
   }
-  renderer.render(scene, iso.camera);
+  post.render();
   labels.render(scene, iso.camera);
 }
 

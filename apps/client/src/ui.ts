@@ -6,34 +6,46 @@ export type Selection =
   | null;
 
 export function bindUi() {
-  const inspector = document.querySelector("#inspector")!;
-  const body = document.querySelector("#inspector-body")!;
   const clock = document.querySelector("#clock")!;
   const phaseEl = document.querySelector("#phase")!;
+  const dayEl = document.querySelector("#res-day")!;
+  const popEl = document.querySelector("#res-pop")!;
+  const lotsEl = document.querySelector("#res-lots")!;
   const ticker = document.querySelector("#ticker")!;
   const status = document.querySelector("#status")!;
-  document.querySelector("#close-inspector")!.addEventListener("click", () => {
-    inspector.classList.add("hidden");
-  });
+  const title = document.querySelector("#cmd-title")!;
+  const meta = document.querySelector("#cmd-meta")!;
+  const log = document.querySelector("#cmd-log")!;
+  const portrait = document.querySelector<HTMLDivElement>("#portrait")!;
+  const cap = document.querySelector("#portrait-cap")!;
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>("#cmd-grid button")];
 
   return {
     setStatus(text: string) {
       status.textContent = text;
     },
     setClock(world: WorldSnapshot, phase: string) {
-      clock.textContent = `Day ${world.day} · ${formatClock(world.timeOfDay)}`;
+      clock.textContent = formatClock(world.timeOfDay);
       phaseEl.textContent = phase;
+      dayEl.textContent = String(world.day);
+      popEl.textContent = String(world.residents.filter((r) => r.activity !== "sleeping").length);
+      lotsEl.textContent = String(world.places.filter((p) => p.kind === "house").length);
     },
     setTicker(world: WorldSnapshot) {
       const last = world.chats.at(-1);
-      ticker.textContent = last ? `${last.name}: ${last.text}` : "";
+      ticker.textContent = last ? `COMMS  ${last.name}: ${last.text}` : "";
     },
     show(selection: Selection, world: WorldSnapshot) {
+      buttons.forEach((b) => b.classList.remove("active"));
       if (!selection) {
-        inspector.classList.add("hidden");
+        title.textContent = "Select a resident or structure";
+        meta.textContent = "WASD pan · scroll zoom · Q/E rotate · R reset";
+        log.textContent = "";
+        portrait.classList.remove("has-unit");
+        portrait.style.background = "";
+        cap.textContent = "NO UNIT";
         return;
       }
-      inspector.classList.remove("hidden");
       if (selection.kind === "resident") {
         const r = world.residents.find((x) => x.id === selection.id);
         if (!r) return;
@@ -41,48 +53,54 @@ export function bindUi() {
         const loc = r.insidePlaceId
           ? world.places.find((p) => p.id === r.insidePlaceId)?.name
           : "the street";
-        body.innerHTML = `
-          <div class="kicker">Resident</div>
-          <h2><span class="swatch" style="background:${r.color}"></span>${escapeHtml(r.name)}</h2>
-          <div class="meta">
-            <div>Activity: <strong>${r.activity}</strong></div>
-            <div>Home: ${escapeHtml(home?.name ?? r.homePlaceId)}</div>
-            <div>Now: ${escapeHtml(loc ?? "town")}</div>
-            <div>Kind: ${r.kind === "agent" ? "API agent" : "demo AI"}</div>
-          </div>
-          <div class="kicker" style="margin-top:12px">Recent log</div>
-          <ul class="log">${r.memory
-            .slice()
-            .reverse()
-            .slice(0, 10)
-            .map((m) => `<li>${escapeHtml(m.text)}</li>`)
-            .join("")}</ul>
-        `;
+        title.textContent = r.name;
+        meta.textContent = `${r.activity.toUpperCase()}  ·  ${home?.name ?? "unhoused"}  ·  ${loc ?? "town"}  ·  ${r.kind === "agent" ? "AGENT" : "DEMO"}`;
+        log.innerHTML = r.memory
+          .slice()
+          .reverse()
+          .slice(0, 4)
+          .map((m) => escapeHtml(m.text))
+          .join("<br>");
+        portrait.classList.add("has-unit");
+        portrait.style.background = `radial-gradient(circle at 40% 30%, ${r.color}, #12150e 72%)`;
+        cap.textContent = r.activity.toUpperCase();
+        lightButtons(buttons, r.activity);
       } else {
         const p = world.places.find((x) => x.id === selection.id);
         if (!p) return;
         const inside = p.occupantIds
           .map((id) => world.residents.find((r) => r.id === id))
           .filter((r): r is Resident => Boolean(r));
-        body.innerHTML = `
-          <div class="kicker">${p.kind.replace("_", " ")}</div>
-          <h2>${escapeHtml(p.name)}</h2>
-          <div class="meta">${escapeHtml(p.description)}</div>
-          <div class="kicker" style="margin-top:12px">Inside now</div>
-          ${
-            inside.length
-              ? inside
-                  .map(
-                    (r) =>
-                      `<div class="occupant"><span class="dot" style="background:${r.color}"></span>${escapeHtml(r.name)} · ${r.activity}</div>`,
-                  )
-                  .join("")
-              : `<div class="meta">Empty</div>`
-          }
-        `;
+        title.textContent = p.name;
+        meta.textContent = `${p.kind.replace("_", " ").toUpperCase()}  ·  ${inside.length} inside`;
+        log.innerHTML = `${escapeHtml(p.description)}<br>${
+          inside.length
+            ? inside.map((r) => `${escapeHtml(r.name)} · ${r.activity}`).join("<br>")
+            : "Empty"
+        }`;
+        portrait.classList.add("has-unit");
+        portrait.style.background = `radial-gradient(circle at 40% 30%, ${p.accentColor}, #12150e 72%)`;
+        cap.textContent = p.kind.replace("_", " ").toUpperCase();
       }
     },
   };
+}
+
+function lightButtons(buttons: HTMLButtonElement[], activity: string): void {
+  const map: Record<string, string> = {
+    walking: "MOVE",
+    chatting: "SAY",
+    eating: "SAY",
+    working: "WORK",
+    reading: "WORK",
+    sleeping: "HOLD",
+    idle: "HOLD",
+    relaxing: "HOLD",
+  };
+  const want = map[activity];
+  for (const b of buttons) {
+    if (b.textContent === want) b.classList.add("active");
+  }
 }
 
 export function drawMinimap(
@@ -94,13 +112,13 @@ export function drawMinimap(
   if (!ctx) return;
   const { width, height, tiles } = world.map;
   const s = canvas.width / width;
-  ctx.fillStyle = "#1b2618";
+  ctx.fillStyle = "#132016";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const t = tiles[y * width + x];
       ctx.fillStyle =
-        t === "road" ? "#5a5b5e" : t === "plaza" ? "#c2b280" : t === "water" ? "#3a7ca5" : "#3c6a32";
+        t === "road" ? "#5c5d60" : t === "plaza" ? "#c2b280" : t === "water" ? "#3a7ca5" : "#3a6a30";
       ctx.fillRect(x * s, y * s, s + 0.5, s + 0.5);
     }
   }
@@ -109,14 +127,15 @@ export function drawMinimap(
     ctx.fillRect(p.tile.x * s + 1, p.tile.y * s + 1, s - 2, s - 2);
   }
   for (const r of world.residents) {
-    if (r.insidePlaceId && r.insidePlaceId !== "park") continue;
+    if (r.activity === "sleeping") continue;
     ctx.fillStyle = r.color;
     ctx.beginPath();
-    ctx.arc(r.position.x * s, r.position.y * s, 2.4, 0, Math.PI * 2);
+    ctx.arc(r.position.x * s, r.position.y * s, 2.6, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.strokeStyle = "#f4e4b3";
-  ctx.strokeRect(look.x / 4 * s - 8, look.z / 4 * s - 8, 16, 16);
+  ctx.lineWidth = 1;
+  ctx.strokeRect((look.x / 4) * s - 8, (look.z / 4) * s - 8, 16, 16);
 }
 
 export function pickFromMinimap(

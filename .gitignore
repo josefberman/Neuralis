@@ -7,5 +7,6 @@ dist
 apps/server/data
 coverage
 .vite
+apps/client/.vite
 *.sqlite
 *.db
