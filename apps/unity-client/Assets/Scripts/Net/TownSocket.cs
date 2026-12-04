@@ -19,6 +19,11 @@ namespace Neuralis
         [SerializeField] string url = "ws://127.0.0.1:8787/ws";
         public event Action<WorldSnapshot> Snapshot;
         public event Action<string> Status;
+        public event Action<string, ChatMessageDto> ChatMessage;
+        public event Action<string, bool, string> Typing;
+        public event Action<PublicBot> BotUpsert;
+        public event Action<string> BotRemoved;
+        public event Action<long> RosterSync;
 
         readonly StringBuilder _buf = new();
 #if !UNITY_WEBGL || UNITY_EDITOR
@@ -100,8 +105,39 @@ namespace Neuralis
 
         void Handle(string json)
         {
+            if (string.IsNullOrEmpty(json)) return;
+            var type = PeekType(json);
+            if (type == "chat_message" || type == "typing" || type == "bot_upsert" || type == "bot_removed" || type == "roster_sync")
+            {
+                try
+                {
+                    var msg = JsonUtility.FromJson<ViewerMessage>(SnapshotJson.Sanitize(json));
+                    if (msg == null) return;
+                    if (type == "chat_message" && msg.message != null) ChatMessage?.Invoke(msg.conversationId, msg.message);
+                    else if (type == "typing") Typing?.Invoke(msg.botId, msg.active, msg.status);
+                    else if (type == "bot_upsert" && msg.bot != null) BotUpsert?.Invoke(msg.bot);
+                    else if (type == "bot_removed") BotRemoved?.Invoke(msg.botId);
+                    else if (type == "roster_sync") RosterSync?.Invoke(msg.syncedAt);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning("TownSocket push: " + e.Message);
+                }
+                return;
+            }
             var world = SnapshotJson.ParseWorld(json);
             if (world != null) Snapshot?.Invoke(world);
+        }
+
+        static string PeekType(string json)
+        {
+            var i = json.IndexOf("\"type\"", StringComparison.Ordinal);
+            if (i < 0) return "";
+            var c = json.IndexOf(':', i);
+            var a = json.IndexOf('"', c + 1);
+            var b = json.IndexOf('"', a + 1);
+            if (a < 0 || b < 0) return "";
+            return json.Substring(a + 1, b - a - 1);
         }
 
         void OnDestroy()

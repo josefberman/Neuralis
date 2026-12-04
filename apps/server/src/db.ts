@@ -1,10 +1,12 @@
+import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+
+const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
 import type { PersistedWorld, World } from "./world.js";
 
 export class Store {
-  private db: DatabaseSync;
+  private db: InstanceType<typeof DatabaseSync>;
 
   constructor(path: string) {
     mkdirSync(dirname(path), { recursive: true });
@@ -15,6 +17,17 @@ export class Store {
         v TEXT NOT NULL
       );
     `);
+  }
+
+  get(k: string): string | null {
+    const row = this.db.prepare("SELECT v FROM kv WHERE k = ?").get(k) as { v: string } | undefined;
+    return row?.v ?? null;
+  }
+
+  set(k: string, v: string): void {
+    this.db
+      .prepare("INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v")
+      .run(k, v);
   }
 
   load(): { world: PersistedWorld; keys: Record<string, string> } | null {
@@ -41,5 +54,16 @@ export class Store {
     );
     upsert.run("world", JSON.stringify(data));
     upsert.run("keys", JSON.stringify(keys));
+    upsert.run("bots", JSON.stringify([...world.botProfiles.values()]));
+  }
+
+  loadBots(): import("./bots.js").BotProfile[] {
+    const row = this.get("bots");
+    if (!row) return [];
+    try {
+      return JSON.parse(row) as import("./bots.js").BotProfile[];
+    } catch {
+      return [];
+    }
   }
 }

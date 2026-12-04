@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UI;
 #if UNITY_EDITOR
 using UnityEditor;
 #endif
@@ -16,9 +17,11 @@ namespace Neuralis
         readonly Dictionary<string, ResidentActor> _actors = new();
         Transform _root;
         bool _wired;
+        Camera _billboardCam;
 
         public void Sync(WorldSnapshot world, Camera cam)
         {
+            if (cam != null) _billboardCam = cam;
             if (world?.residents == null) return;
             WirePrefabs();
             if (_root == null) _root = new GameObject("Residents").transform;
@@ -54,6 +57,7 @@ namespace Neuralis
                     actor.go.transform.position = dest;
                     actor.go.transform.rotation = wantRot;
                 }
+                if (r.thinking) actor.SetSpeech(string.IsNullOrEmpty(r.thinkingStatus) ? "…" : TruncateStatus(r.thinkingStatus));
                 if (actor.animator != null)
                 {
                     var walking = r.activity == "walking";
@@ -67,6 +71,7 @@ namespace Neuralis
             foreach (var kv in _actors)
             {
                 if (seen.Contains(kv.Key)) continue;
+                kv.Value.DestroySpeech();
                 if (Application.isPlaying) Destroy(kv.Value.go);
                 else DestroyImmediate(kv.Value.go);
                 drop.Add(kv.Key);
@@ -78,6 +83,56 @@ namespace Neuralis
         {
             if (!_actors.TryGetValue(residentId, out var actor)) return;
             actor.SetSpeech(text);
+        }
+
+        public bool TryPick(Ray ray, out string id)
+        {
+            id = null;
+            if (!Physics.Raycast(ray, out var hit, 400f)) return false;
+            var t = hit.collider != null ? hit.collider.transform : null;
+            while (t != null)
+            {
+                foreach (var kv in _actors)
+                {
+                    if (kv.Value.go == t.gameObject)
+                    {
+                        id = kv.Key;
+                        return true;
+                    }
+                }
+                t = t.parent;
+            }
+            return false;
+        }
+
+        public Vector3 WorldPosition(string id)
+        {
+            return _actors.TryGetValue(id, out var a) && a.go != null ? a.go.transform.position : Vector3.zero;
+        }
+
+        public void SetSelected(string id)
+        {
+            foreach (var kv in _actors) kv.Value.SetRing(kv.Key == id);
+        }
+
+        public void SetThinking(string id, bool on, string status)
+        {
+            if (!_actors.TryGetValue(id, out var actor)) return;
+            actor.thinking = on;
+            if (on) actor.SetSpeech(string.IsNullOrEmpty(status) ? "…" : TruncateStatus(status));
+        }
+
+        public void FadeOut(string id)
+        {
+            if (!_actors.TryGetValue(id, out var actor) || actor.go == null) return;
+            actor.fading = true;
+            actor.fadeT = 0f;
+        }
+
+        static string TruncateStatus(string s)
+        {
+            s = s.Replace("\n", " ");
+            return s.Length <= 48 ? s : s.Substring(0, 47) + "…";
         }
 
         public void SampleNow(float seconds)
@@ -93,6 +148,7 @@ namespace Neuralis
                     a.clip.SampleAnimation(a.go, t);
                 }
                 GroundFeet(a.go);
+                a.Tick(_billboardCam != null ? _billboardCam : Camera.main);
             }
         }
 
@@ -112,7 +168,7 @@ namespace Neuralis
 
         ResidentActor Spawn(Resident r)
         {
-            var prefab = PickPrefab(r.id);
+            var prefab = PickPrefab(r);
             GameObject go;
             AnimationClip poseClip = null;
             if (prefab != null)
@@ -139,13 +195,31 @@ namespace Neuralis
             }
 
             go.name = r.name;
-            return new ResidentActor
+            EnsureCollider(go);
+            var actor = new ResidentActor
             {
                 go = go,
                 animator = go.GetComponentInChildren<Animator>(),
                 clip = poseClip,
                 walking = r.activity == "walking",
             };
+            actor.EnsureRing();
+            return actor;
+        }
+
+        static void EnsureCollider(GameObject go)
+        {
+            if (go.GetComponent<CapsuleCollider>() != null) return;
+            var rs = go.GetComponentsInChildren<Renderer>();
+            if (rs.Length == 0) return;
+            var b = rs[0].bounds;
+            for (var i = 1; i < rs.Length; i++) b.Encapsulate(rs[i].bounds);
+            var col = go.AddComponent<CapsuleCollider>();
+            col.center = go.transform.InverseTransformPoint(b.center);
+            var scaleY = Mathf.Max(0.01f, go.transform.lossyScale.y);
+            var scaleX = Mathf.Max(0.01f, go.transform.lossyScale.x);
+            col.height = Mathf.Max(0.8f, b.size.y / scaleY);
+            col.radius = Mathf.Clamp(Mathf.Max(b.extents.x, b.extents.z) / scaleX, 0.18f, 0.55f);
         }
 
         static void FitGrounded(GameObject go, float targetHeight)
@@ -373,12 +447,20 @@ namespace Neuralis
             anim.Play(0, 0, 0.2f);
         }
 
-        int _spawn;
-
-        GameObject PickPrefab(string id)
+        GameObject PickPrefab(Resident r)
         {
             if (characterPrefabs == null || characterPrefabs.Length == 0) return null;
-            var i = _spawn++ % characterPrefabs.Length;
+            if (!string.IsNullOrEmpty(r.model))
+            {
+                foreach (var p in characterPrefabs)
+                {
+                    if (p != null && p.name.IndexOf(r.model, System.StringComparison.OrdinalIgnoreCase) >= 0)
+                        return p;
+                }
+                var extra = VendorLoader.Model(r.model + ".glb") ?? VendorLoader.Model(r.model);
+                if (extra != null) return extra;
+            }
+            var i = Mathf.Abs((r.id ?? r.name ?? "").GetHashCode()) % characterPrefabs.Length;
             return characterPrefabs[i];
         }
 
@@ -388,36 +470,170 @@ namespace Neuralis
             public Animator animator;
             public AnimationClip clip;
             public bool walking;
+            public bool thinking;
+            public bool fading;
+            public float fadeT;
             GameObject _speech;
+            GameObject _ring;
             float _until;
+            Vector3 _baseScale;
+
+            public void EnsureRing()
+            {
+                if (_ring != null || go == null) return;
+                _baseScale = go.transform.localScale;
+                _ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                _ring.name = "SelectRing";
+                _ring.transform.SetParent(go.transform, false);
+                _ring.transform.localPosition = new Vector3(0f, 0.04f, 0f);
+                _ring.transform.localScale = new Vector3(1.15f, 0.025f, 1.15f);
+                var col = _ring.GetComponent<Collider>();
+                if (col != null) col.enabled = false;
+                var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
+                var mat = new Material(sh);
+                var coral = new Color(0.86f, 0.42f, 0.48f, 0.95f);
+                mat.color = coral;
+                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", coral);
+                _ring.GetComponent<Renderer>().sharedMaterial = mat;
+                _ring.SetActive(false);
+            }
+
+            public void SetRing(bool on)
+            {
+                EnsureRing();
+                if (_ring != null) _ring.SetActive(on);
+            }
 
             public void SetSpeech(string text)
             {
                 if (_speech == null)
                 {
-                    _speech = new GameObject("Speech");
-                    _speech.transform.SetParent(go.transform, false);
-                    _speech.transform.localPosition = new Vector3(0f, 2.2f, 0f);
-                    var tm = _speech.AddComponent<TextMesh>();
-                    tm.fontSize = 28;
-                    tm.characterSize = 0.1f;
-                    tm.anchor = TextAnchor.LowerCenter;
-                    tm.color = new Color(0.2f, 0.18f, 0.28f);
+                    _speech = new GameObject("Speech", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+                    var canvas = _speech.GetComponent<Canvas>();
+                    canvas.renderMode = RenderMode.WorldSpace;
+                    canvas.overrideSorting = true;
+                    canvas.sortingOrder = 80;
+                    var rt = _speech.GetComponent<RectTransform>();
+                    rt.sizeDelta = new Vector2(210f, 72f);
+                    rt.localScale = Vector3.one * 0.01f;
+                    var ray = _speech.GetComponent<GraphicRaycaster>();
+                    if (ray != null) ray.enabled = false;
+                    var group = _speech.AddComponent<CanvasGroup>();
+                    group.blocksRaycasts = false;
+                    var img = _speech.AddComponent<Image>();
+                    img.sprite = VillageChrome.Round(true);
+                    img.type = Image.Type.Sliced;
+                    img.color = new Color(1f, 0.98f, 0.94f, 0.96f);
+                    img.raycastTarget = false;
+                    var labelGo = new GameObject("Line", typeof(RectTransform), typeof(Text));
+                    labelGo.transform.SetParent(_speech.transform, false);
+                    var lrt = labelGo.GetComponent<RectTransform>();
+                    lrt.anchorMin = Vector2.zero;
+                    lrt.anchorMax = Vector2.one;
+                    lrt.offsetMin = new Vector2(12f, 8f);
+                    lrt.offsetMax = new Vector2(-12f, -8f);
+                    var label = labelGo.GetComponent<Text>();
+                    label.font = VillageChrome.Font();
+                    label.fontSize = 22;
+                    label.color = new Color(0.22f, 0.16f, 0.12f);
+                    label.alignment = TextAnchor.MiddleCenter;
+                    label.horizontalOverflow = HorizontalWrapMode.Wrap;
+                    label.verticalOverflow = VerticalWrapMode.Truncate;
+                    label.raycastTarget = false;
                 }
-                _speech.GetComponent<TextMesh>().text = text;
+                var body = _speech.GetComponentInChildren<Text>();
+                if (body != null) body.text = TwoLine(text);
+                var cg = _speech.GetComponent<CanvasGroup>();
+                if (cg != null) cg.alpha = 1f;
                 _speech.SetActive(true);
-                _until = Time.unscaledTime + 4.5f;
+                _until = Time.unscaledTime + (thinking ? 12f : 4.5f);
+                PlaceSpeech(null);
             }
 
-            public void Tick()
+            public void Tick(Camera cam)
             {
-                if (_speech != null && Time.unscaledTime > _until) _speech.SetActive(false);
+                PlaceSpeech(cam);
+                if (_speech != null && _speech.activeSelf && !thinking && Time.unscaledTime > _until)
+                {
+                    var cg = _speech.GetComponent<CanvasGroup>();
+                    if (cg != null)
+                    {
+                        cg.alpha = Mathf.MoveTowards(cg.alpha, 0f, Time.unscaledDeltaTime * 1.6f);
+                        if (cg.alpha <= 0.02f) _speech.SetActive(false);
+                    }
+                    else _speech.SetActive(false);
+                }
+                if (fading && go != null)
+                {
+                    fadeT += Time.deltaTime * 1.4f;
+                    var k = Mathf.Clamp01(1f - fadeT);
+                    go.transform.localScale = _baseScale * k;
+                    if (fadeT >= 1f)
+                    {
+                        go.SetActive(false);
+                        DestroySpeech();
+                    }
+                }
+            }
+
+            public void DestroySpeech()
+            {
+                if (_speech == null) return;
+                if (Application.isPlaying) Object.Destroy(_speech);
+                else Object.DestroyImmediate(_speech);
+                _speech = null;
+            }
+
+            void PlaceSpeech(Camera cam)
+            {
+                if (_speech == null || go == null || !_speech.activeSelf) return;
+                var head = go.transform.position + Vector3.up * 2.15f;
+                if (cam != null)
+                {
+                    var toCam = cam.transform.position - head;
+                    if (toCam.sqrMagnitude > 0.01f)
+                    {
+                        head += toCam.normalized * 0.45f;
+                        _speech.transform.rotation = Quaternion.LookRotation(head - cam.transform.position, Vector3.up);
+                    }
+                }
+                _speech.transform.position = head;
+            }
+
+            static string TwoLine(string text)
+            {
+                if (string.IsNullOrEmpty(text)) return "";
+                text = text.Replace("\r", "").Trim();
+                var parts = text.Split('\n');
+                string Clip(string s)
+                {
+                    s = s.Trim();
+                    return s.Length <= 42 ? s : s.Substring(0, 40) + "…";
+                }
+                var a = Clip(parts[0]);
+                if (parts.Length == 1) return a;
+                return a + "\n" + Clip(parts[1]);
             }
         }
 
         void Update()
         {
-            foreach (var a in _actors.Values) a.Tick();
+            var drop = new List<string>();
+            foreach (var kv in _actors)
+            {
+                kv.Value.Tick(_billboardCam != null ? _billboardCam : Camera.main);
+                if (kv.Value.fading && kv.Value.fadeT >= 1f) drop.Add(kv.Key);
+            }
+            foreach (var id in drop)
+            {
+                if (_actors.TryGetValue(id, out var a) && a.go != null)
+                {
+                    a.DestroySpeech();
+                    if (Application.isPlaying) Destroy(a.go);
+                    else DestroyImmediate(a.go);
+                }
+                _actors.Remove(id);
+            }
         }
     }
 }

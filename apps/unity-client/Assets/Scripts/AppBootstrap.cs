@@ -18,6 +18,7 @@ namespace Neuralis
         [SerializeField] DayNightController clock;
         [SerializeField] TownHud hud;
         [SerializeField] TownSocket socket;
+        [SerializeField] VillageUi villageUi;
 
         WorldSnapshot _world;
         string _lastChatId;
@@ -26,6 +27,9 @@ namespace Neuralis
         public IsoRtsCamera Iso => iso;
         public TownBuilder Town => town;
         public DayNightController Clock => clock;
+        public VillageUi VillageUi => villageUi;
+        public TownHud Hud => hud;
+        public ResidentView Residents => residents;
         public string HttpSnapshotUrl => httpSnapshotUrl;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -41,10 +45,25 @@ namespace Neuralis
         void Awake()
         {
             EnsureInit();
+            var savedWs = PlayerPrefs.GetString("neuralis.ws", "");
+            if (!string.IsNullOrEmpty(savedWs)) websocketUrl = savedWs;
+            var savedHttp = PlayerPrefs.GetString("neuralis.http", "");
+            if (!string.IsNullOrEmpty(savedHttp))
+            {
+                httpSnapshotUrl = savedHttp.TrimEnd('/') + "/api/v1/world";
+                if (savedHttp.StartsWith("http"))
+                    websocketUrl = savedHttp.Replace("https://", "wss://").Replace("http://", "ws://").TrimEnd('/') + "/ws";
+            }
             socket.Url = websocketUrl;
             socket.Status += hud.SetStatus;
             socket.Snapshot += OnSnapshot;
+            socket.ChatMessage += (conv, msg) => villageUi?.OnChatPush(conv, msg);
+            socket.Typing += (id, on, status) => villageUi?.OnTyping(id, on, status);
+            socket.BotUpsert += bot => villageUi?.OnBotUpsert(bot);
+            socket.BotRemoved += id => villageUi?.OnBotRemoved(id);
+            socket.RosterSync += at => villageUi?.SetLastSync(at);
             socket.Connect();
+            villageUi?.RefreshBots();
         }
 
         public void EnsureInit()
@@ -58,6 +77,7 @@ namespace Neuralis
             if (clock == null) clock = gameObject.AddComponent<DayNightController>();
             if (hud == null) hud = gameObject.AddComponent<TownHud>();
             if (socket == null) socket = gameObject.AddComponent<TownSocket>();
+            if (villageUi == null) villageUi = gameObject.AddComponent<VillageUi>();
 
             ApplySky();
             AddPostVolume();
@@ -93,7 +113,10 @@ namespace Neuralis
             }
 
             clock.Bind(sun, moon, cam);
-            if (FindFirstObjectByType<Canvas>() == null) hud.Build();
+            if (FindFirstObjectByType<Canvas>() == null) hud.Build(cam);
+            villageUi.Bind(residents, iso);
+            villageUi.Build(cam);
+            villageUi.SetWorldCamera(cam);
 
             if (iso.Cam != null)
             {
@@ -126,6 +149,7 @@ namespace Neuralis
         public void ApplyOffline(WorldSnapshot world)
         {
             OnSnapshot(world);
+            hud?.SetStatus("Live");
         }
 
         void ApplySky()

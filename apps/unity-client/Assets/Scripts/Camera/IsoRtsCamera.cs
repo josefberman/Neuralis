@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -5,7 +6,7 @@ namespace Neuralis
 {
     /// <summary>
     /// Low-FOV perspective RTS camera: WASD / drag pan, scroll zoom, Q/E 90° yaw, R reset.
-    /// Matches the existing Neuralis web client controls.
+    /// Click (without drag) raises WorldClicked for avatar picking.
     /// </summary>
     public class IsoRtsCamera : MonoBehaviour
     {
@@ -22,6 +23,13 @@ namespace Neuralis
         float _azimuth;
         float? _rotatingTo;
         Camera _camera;
+        Vector3 _mouseDown;
+        bool _dragging;
+        bool _easing;
+        Vector3 _easeLook;
+        float _easeDist;
+
+        public event Action<Ray> WorldClicked;
 
         public Transform Cam => cam;
         public Camera CameraComponent => _camera;
@@ -80,11 +88,35 @@ namespace Neuralis
             if (Input.GetKeyDown(KeyCode.E)) RotateStep(1);
             if (Input.GetKeyDown(KeyCode.R)) ResetView();
 
-            if (Input.GetMouseButton(0) || Input.GetMouseButton(1) || Input.GetMouseButton(2) ||
-                Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.LeftAlt))
+            var overUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+            if (Input.GetMouseButtonDown(0) && !overUi)
             {
-                if (EventSystem.current == null || !EventSystem.current.IsPointerOverGameObject())
+                _mouseDown = Input.mousePosition;
+                _dragging = false;
+            }
+
+            if (Input.GetMouseButton(0) && !overUi)
+            {
+                if (!_dragging && (Input.mousePosition - _mouseDown).magnitude > 7f) _dragging = true;
+                if (_dragging)
                     PanScreen(Input.GetAxis("Mouse X") * 24f, -Input.GetAxis("Mouse Y") * 24f);
+            }
+            else if (Input.GetMouseButton(1) || Input.GetMouseButton(2) ||
+                     Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.LeftAlt))
+            {
+                if (!overUi)
+                    PanScreen(Input.GetAxis("Mouse X") * 24f, -Input.GetAxis("Mouse Y") * 24f);
+            }
+
+            if (Input.GetMouseButtonUp(0) && !_dragging && !overUi && _camera != null)
+                WorldClicked?.Invoke(_camera.ScreenPointToRay(Input.mousePosition));
+
+            if (_easing)
+            {
+                target = Vector3.Lerp(target, _easeLook, 1f - Mathf.Exp(-4.2f * dt));
+                distance = Mathf.Lerp(distance, _easeDist, 1f - Mathf.Exp(-4.2f * dt));
+                if ((target - _easeLook).sqrMagnitude < 0.04f && Mathf.Abs(distance - _easeDist) < 0.15f)
+                    _easing = false;
             }
 
             var scroll = Input.mouseScrollDelta.y;
@@ -121,6 +153,14 @@ namespace Neuralis
         public void LookAtWorld(float x, float z)
         {
             target = new Vector3(x, 0f, z);
+        }
+
+        public void EaseTo(Vector3 lookAt, float dist)
+        {
+            _easeLook = lookAt;
+            _easeLook.y = 0.6f;
+            _easeDist = Mathf.Clamp(dist, minDistance, maxDistance);
+            _easing = true;
         }
 
         void PanScreen(float dx, float dy)

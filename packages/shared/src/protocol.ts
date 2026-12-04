@@ -14,6 +14,25 @@ export interface RegisterRequest {
   color?: string;
 }
 
+export interface CreateBotRequest {
+  name: string;
+  title?: string;
+  color?: string;
+  model?: string;
+  external_id?: string;
+  brain?: {
+    webhook_url: string;
+    webhook_secret: string;
+    signature_header?: string;
+  };
+}
+
+export interface RosterEntry {
+  external_id: string;
+  name: string;
+  description?: string;
+}
+
 export interface RegisterResponse {
   apiKey: string;
   resident: Resident;
@@ -47,13 +66,63 @@ export interface ActionError {
 
 export type ViewerMessage =
   | { type: "snapshot"; world: WorldSnapshot }
-  | { type: "pong"; t: number };
+  | { type: "pong"; t: number }
+  | { type: "chat_message"; conversationId: string; message: ChatMessage }
+  | { type: "typing"; botId: string; conversationId: string; active: boolean; status?: string }
+  | { type: "bot_upsert"; bot: PublicBot }
+  | { type: "bot_removed"; botId: string }
+  | { type: "roster_sync"; syncedAt: number };
 
 export type BotMessage =
   | { type: "snapshot"; world: WorldSnapshot }
   | { type: "observe"; observe: ObserveResponse }
   | { type: "event"; text: string; t: number }
-  | { type: "error"; error: string };
+  | { type: "error"; error: string }
+  | { type: "village_message"; payload: VillageWebhookPayload };
+
+export interface ChatMessage {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  senderKind: "owner" | "bot";
+  senderName: string;
+  text: string;
+  images: string[];
+  createdAt: number;
+  peerBotId?: string;
+}
+
+export interface PublicBot {
+  id: string;
+  externalId: string;
+  name: string;
+  title: string;
+  color: string;
+  model: string;
+  homePlaceId: string;
+  presence: "online" | "idle" | "offline";
+  thinking: boolean;
+  thinkingStatus: string;
+  hasBrain: boolean;
+}
+
+export interface VillageWebhookPayload {
+  event: "village.message";
+  bot_id: string;
+  conversation_id: string;
+  message: ChatMessage;
+  history: ChatMessage[];
+  reply: {
+    url: string;
+    thinking_url: string;
+    history_url: string;
+    method: "POST";
+    auth_header: "Authorization";
+    auth_scheme: "Bearer";
+    api_key: string;
+  };
+  instructions: string;
+}
 
 export type BotClientMessage =
   | { type: "action"; action: BotAction }

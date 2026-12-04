@@ -5,6 +5,8 @@ dist
 .env
 .env.local
 apps/server/data
+apps/server/public/*
+!apps/server/public/.gitkeep
 coverage
 .vite
 *.sqlite
