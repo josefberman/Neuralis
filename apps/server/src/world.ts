@@ -80,6 +80,19 @@ export class World {
     for (const d of seedPlaces()) {
       if (!this.places.has(d.id)) this.places.set(d.id, d);
     }
+    // Real bots keep their houses across restart; never re-seed a demo into one.
+    for (const r of this.residents.values()) {
+      if (r.kind !== "agent") continue;
+      const home = this.places.get(r.homePlaceId);
+      if (home) home.ownerResidentId = r.id;
+    }
+    for (const r of [...this.residents.values()]) {
+      if (r.kind !== "demo") continue;
+      const home = this.places.get(r.homePlaceId);
+      if (!home || !home.ownerResidentId || home.ownerResidentId === r.id) continue;
+      this.residents.delete(r.id);
+      home.occupantIds = home.occupantIds.filter((id) => id !== r.id);
+    }
   }
 
   persist(): { world: PersistedWorld; keys: Record<string, string> } {

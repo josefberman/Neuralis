@@ -1,7 +1,10 @@
-import { AGENT_COLORS } from "./seed.js";
+import { AGENT_COLORS, DEMO_RESIDENTS, type DemoSeed } from "./seed.js";
 import type { Presence, PublicBot, Resident } from "@neuralis/shared";
 import { NAME_MAX_LEN, tileCenter, type Place } from "@neuralis/shared";
 import type { World } from "./world.js";
+
+/** Restore evicted demos only while fewer than this many roster bots live in town. */
+export const DEMO_FILL_CAP = DEMO_RESIDENTS.length;
 
 export const MODELS = ["Mage", "Barbarian", "Rogue", "Knight"] as const;
 
@@ -120,6 +123,79 @@ export function findByExternalId(
   return null;
 }
 
+export function rosterBotCount(world: World): number {
+  let n = 0;
+  for (const r of world.residents.values()) {
+    if (r.kind !== "agent") continue;
+    if (world.botProfiles.get(r.id)?.externalId) n++;
+  }
+  return n;
+}
+
+export function removeDemo(world: World, resident: Resident): boolean {
+  if (resident.kind !== "demo") return false;
+  if (resident.insidePlaceId) world.leavePlace(resident);
+  const home = world.places.get(resident.homePlaceId);
+  if (home && home.ownerResidentId === resident.id) home.ownerResidentId = null;
+  for (const place of world.places.values()) {
+    place.occupantIds = place.occupantIds.filter((id) => id !== resident.id);
+  }
+  world.residents.delete(resident.id);
+  return true;
+}
+
+export function evictOneDemo(world: World): Resident | null {
+  for (const seed of DEMO_RESIDENTS) {
+    const resident = world.residents.get(seed.id);
+    if (!resident || resident.kind !== "demo") continue;
+    removeDemo(world, resident);
+    return resident;
+  }
+  return null;
+}
+
+export function restoreDemos(world: World): Resident[] {
+  if (rosterBotCount(world) >= DEMO_FILL_CAP) return [];
+  const restored: Resident[] = [];
+  for (const seed of DEMO_RESIDENTS) {
+    if (rosterBotCount(world) >= DEMO_FILL_CAP) break;
+    if (world.residents.has(seed.id)) continue;
+    const house = world.places.get(seed.homePlaceId);
+    if (!house || house.kind !== "house" || house.ownerResidentId) continue;
+    restored.push(spawnDemo(world, seed, house));
+  }
+  return restored;
+}
+
+function spawnDemo(world: World, seed: DemoSeed, house: Place): Resident {
+  house.ownerResidentId = seed.id;
+  const resident: Resident = {
+    id: seed.id,
+    name: seed.name,
+    color: seed.color,
+    homePlaceId: seed.homePlaceId,
+    position: tileCenter(house.tile),
+    heading: 0,
+    activity: "idle",
+    insidePlaceId: null,
+    path: [],
+    memory: [{ t: world.worldMinutes(), text: `Returned to ${house.name}.` }],
+    kind: "demo",
+  };
+  world.residents.set(seed.id, resident);
+  return resident;
+}
+
+function claimHouse(world: World, displaceDemos: boolean): { house: Place; displaced: Resident | null } | null {
+  const vacant = world.vacantHouses()[0];
+  if (vacant) return { house: vacant, displaced: null };
+  if (!displaceDemos) return null;
+  const displaced = evictOneDemo(world);
+  const house = world.vacantHouses()[0];
+  if (!house) return null;
+  return { house, displaced };
+}
+
 export function createAgent(world: World, input: {
   name: string;
   title?: string;
@@ -127,7 +203,7 @@ export function createAgent(world: World, input: {
   model?: string;
   brain?: BotBrain | null;
   externalId?: string;
-}): { resident: Resident; home: Place; apiKey: string; profile: BotProfile } {
+}): { resident: Resident; home: Place; apiKey: string; profile: BotProfile; displaced: Resident | null } {
   const name = input.name.trim();
   if (!name) throw Object.assign(new Error("name is required"), { statusCode: 400 });
   if (name.length > NAME_MAX_LEN) {
@@ -137,7 +213,9 @@ export function createAgent(world: World, input: {
   if (externalId && findByExternalId(world, externalId)) {
     throw Object.assign(new Error("A bot with that external_id already lives here"), { statusCode: 409 });
   }
-  const house = world.vacantHouses()[0];
+  const claimed = claimHouse(world, Boolean(externalId));
+  const house = claimed?.house;
+  const displaced = claimed?.displaced ?? null;
   if (!house) throw Object.assign(new Error("No vacant houses left in town"), { statusCode: 409 });
   const agents = [...world.residents.values()].filter((r) => r.kind === "agent").length;
   const id = externalId || crypto.randomUUID();
@@ -180,7 +258,7 @@ export function createAgent(world: World, input: {
     thinkingConversationId: "",
   };
   world.botProfiles.set(id, profile);
-  return { resident, home: house, apiKey, profile };
+  return { resident, home: house, apiKey, profile, displaced };
 }
 
 export interface RosterItem {
@@ -197,6 +275,8 @@ export function syncRoster(
   updated: PublicBot[];
   removed: { id: string; externalId: string; name: string }[];
   unchanged: PublicBot[];
+  skipped: { external_id: string; name: string }[];
+  displaced: { id: string; name: string }[];
 } {
   const wanted = new Map<string, RosterItem>();
   for (const raw of items) {
@@ -219,15 +299,26 @@ export function syncRoster(
   const added: { bot: PublicBot; apiKey: string }[] = [];
   const updated: PublicBot[] = [];
   const unchanged: PublicBot[] = [];
+  const skipped: { external_id: string; name: string }[] = [];
+  const displaced: { id: string; name: string }[] = [];
   for (const item of wanted.values()) {
     const existing = findByExternalId(world, item.external_id);
     if (!existing) {
-      const created = createAgent(world, {
-        name: item.name,
-        title: item.description,
-        externalId: item.external_id,
-      });
-      added.push({ bot: publicBot(world, created.resident, created.profile), apiKey: created.apiKey });
+      try {
+        const created = createAgent(world, {
+          name: item.name,
+          title: item.description,
+          externalId: item.external_id,
+        });
+        added.push({ bot: publicBot(world, created.resident, created.profile), apiKey: created.apiKey });
+        if (created.displaced) displaced.push({ id: created.displaced.id, name: created.displaced.name });
+      } catch (err) {
+        if ((err as { statusCode?: number }).statusCode === 409) {
+          skipped.push({ external_id: item.external_id, name: item.name });
+          continue;
+        }
+        throw err;
+      }
       continue;
     }
     const { resident, profile } = existing;
@@ -244,14 +335,15 @@ export function syncRoster(
     }
   }
 
+  restoreDemos(world);
   world.lastRosterSyncAt = Date.now();
-  return { added, updated, removed, unchanged };
+  return { added, updated, removed, unchanged, skipped, displaced };
 }
 
 export function upsertByExternalId(
   world: World,
   item: RosterItem,
-): { created: boolean; apiKey?: string; bot: PublicBot } {
+): { created: boolean; apiKey?: string; bot: PublicBot; displaced?: Resident | null } {
   const externalId = parseExternalId(item.external_id);
   const existing = findByExternalId(world, externalId);
   if (!existing) {
@@ -260,8 +352,14 @@ export function upsertByExternalId(
       title: item.description,
       externalId,
     });
+    restoreDemos(world);
     world.lastRosterSyncAt = Date.now();
-    return { created: true, apiKey: created.apiKey, bot: publicBot(world, created.resident, created.profile) };
+    return {
+      created: true,
+      apiKey: created.apiKey,
+      bot: publicBot(world, created.resident, created.profile),
+      displaced: created.displaced,
+    };
   }
   const name = (item.name ?? existing.resident.name).trim();
   if (!name) throw Object.assign(new Error("name is required"), { statusCode: 400 });

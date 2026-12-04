@@ -59,6 +59,7 @@ const app = await buildServer(world, {
   chat,
   publicBase: PUBLIC_BASE,
   webRoot: WEB_ROOT,
+  onPersist: () => store.save(world),
 });
 
 setInterval(() => {

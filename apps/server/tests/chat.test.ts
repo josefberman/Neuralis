@@ -396,4 +396,216 @@ describe("owner roster sync", () => {
       await close();
     }
   });
+
+  function rid(n: number): string {
+    return `aaaaaaaa-aaaa-4aaa-8aaa-${n.toString(16).padStart(12, "0")}`;
+  }
+
+  function demosOf(world: World) {
+    return [...world.residents.values()].filter((r) => r.kind === "demo");
+  }
+
+  it("lets 6 roster bots into a full demo town by moving demos out", async () => {
+    const { app, world, close } = await harness();
+    try {
+      expect(demosOf(world)).toHaveLength(8);
+      const payload = {
+        bots: Array.from({ length: 6 }, (_, i) => ({
+          external_id: rid(i + 1),
+          name: `Grok ${i + 1}`,
+        })),
+      };
+      const res = await app.inject({
+        method: "PUT",
+        url: "/api/v1/owner/roster",
+        headers: owner,
+        payload,
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().added).toHaveLength(6);
+      expect(res.json().skipped ?? []).toHaveLength(0);
+      expect([...world.residents.values()].filter((r) => r.kind === "agent")).toHaveLength(6);
+      expect(demosOf(world).length).toBeLessThan(8);
+      expect(demosOf(world).length).toBeGreaterThan(0);
+      for (const bot of res.json().added as { bot: { homePlaceId: string } }[]) {
+        const house = world.places.get(bot.bot.homePlaceId);
+        expect(house?.ownerResidentId).not.toBeNull();
+        const ownerRes = world.residents.get(house!.ownerResidentId!);
+        expect(ownerRes?.kind).toBe("agent");
+      }
+    } finally {
+      await close();
+    }
+  });
+
+  it("brings a demo back when a roster bot is deleted and fewer than 8 real bots remain", async () => {
+    const { app, world, close } = await harness();
+    try {
+      const bots = Array.from({ length: 6 }, (_, i) => ({
+        external_id: rid(i + 1),
+        name: `Grok ${i + 1}`,
+      }));
+      const created = await app.inject({
+        method: "PUT",
+        url: "/api/v1/owner/roster",
+        headers: owner,
+        payload: { bots },
+      });
+      expect(created.statusCode).toBe(200);
+      const demoCount = demosOf(world).length;
+      const last = created.json().added.at(-1).bot as { externalId: string; homePlaceId: string };
+      const del = await app.inject({
+        method: "DELETE",
+        url: `/api/v1/owner/roster/${last.externalId}`,
+        headers: owner,
+      });
+      expect(del.statusCode).toBe(200);
+      expect([...world.residents.values()].filter((r) => r.kind === "agent")).toHaveLength(5);
+      expect(demosOf(world).length).toBeGreaterThan(demoCount);
+      const house = world.places.get(last.homePlaceId);
+      expect(house?.ownerResidentId).toBeTruthy();
+      expect(world.residents.get(house!.ownerResidentId!)?.kind).toBe("demo");
+    } finally {
+      await close();
+    }
+  });
+
+  it("does not re-seed demos into houses owned by real bots after restart", async () => {
+    const { app, world, close } = await harness();
+    try {
+      const created = await app.inject({
+        method: "PUT",
+        url: "/api/v1/owner/roster",
+        headers: owner,
+        payload: {
+          bots: Array.from({ length: 6 }, (_, i) => ({
+            external_id: rid(i + 1),
+            name: `Grok ${i + 1}`,
+          })),
+        },
+      });
+      expect(created.statusCode).toBe(200);
+      const beforeDemos = demosOf(world).map((r) => r.id).sort();
+      const agentHomes = [...world.residents.values()]
+        .filter((r) => r.kind === "agent")
+        .map((r) => r.homePlaceId)
+        .sort();
+
+      const snap = world.persist();
+      const profiles = [...world.botProfiles.values()];
+      const restarted = new World();
+      restarted.load(snap.world, snap.keys);
+      for (const p of profiles) restarted.botProfiles.set(p.residentId, p);
+
+      expect(demosOf(restarted).map((r) => r.id).sort()).toEqual(beforeDemos);
+      expect([...restarted.residents.values()].filter((r) => r.kind === "agent")).toHaveLength(6);
+      for (const homeId of agentHomes) {
+        const house = restarted.places.get(homeId);
+        const owner = house?.ownerResidentId ? restarted.residents.get(house.ownerResidentId) : null;
+        expect(owner?.kind).toBe("agent");
+        expect(demosOf(restarted).some((d) => d.homePlaceId === homeId)).toBe(false);
+      }
+    } finally {
+      await close();
+    }
+  });
+
+  it("overflows beyond the house count with a 409 listing skipped external_ids", async () => {
+    const { app, world, close } = await harness();
+    try {
+      const houses = [...world.places.values()].filter((p) => p.kind === "house").length;
+      expect(houses).toBeGreaterThanOrEqual(8);
+      const extra = 3;
+      const bots = Array.from({ length: houses + extra }, (_, i) => ({
+        external_id: rid(i + 1),
+        name: `Grok ${i + 1}`,
+      }));
+      const res = await app.inject({
+        method: "PUT",
+        url: "/api/v1/owner/roster",
+        headers: owner,
+        payload: { bots },
+      });
+      expect(res.statusCode).toBe(409);
+      const body = res.json();
+      expect(body.added).toHaveLength(houses);
+      expect(body.skipped).toHaveLength(extra);
+      expect(body.external_ids).toEqual(bots.slice(houses).map((b) => b.external_id));
+      expect(body.error).toMatch(/did not fit/i);
+      const living = [...world.residents.values()].filter((r) => r.kind === "agent");
+      expect(living).toHaveLength(houses);
+      expect(demosOf(world)).toHaveLength(0);
+      for (const id of body.external_ids as string[]) {
+        expect(living.some((r) => r.id === id)).toBe(false);
+      }
+    } finally {
+      await close();
+    }
+  });
+
+  it("signs webhooks as GitHub X-Hub-Signature-256 over the exact JSON bytes", async () => {
+    const { app, close } = await harness();
+    let received: { headers: Record<string, string | string[] | undefined>; raw: Buffer } | null = null;
+    const stub = createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (c) => chunks.push(c as Buffer));
+      req.on("end", () => {
+        received = {
+          headers: req.headers as Record<string, string | string[] | undefined>,
+          raw: Buffer.concat(chunks),
+        };
+        res.writeHead(200).end("ok");
+      });
+    });
+    await new Promise<void>((resolve) => stub.listen(0, "127.0.0.1", resolve));
+    const addr = stub.address();
+    const port = typeof addr === "object" && addr ? addr.port : 0;
+    try {
+      const created = await app.inject({
+        method: "PUT",
+        url: `/api/v1/owner/roster/${willow}`,
+        headers: owner,
+        payload: { name: "Willow", description: "plaza poet" },
+      });
+      const apiKey = created.json().apiKey as string;
+      const botId = created.json().bot.id as string;
+
+      const patched = await app.inject({
+        method: "PATCH",
+        url: "/api/v1/me",
+        headers: { authorization: `Bearer ${apiKey}` },
+        payload: {
+          brain: {
+            webhook_url: `http://127.0.0.1:${port}/hook`,
+            webhook_secret: "s3cret",
+            signature_header: "X-Hub-Signature-256",
+          },
+        },
+      });
+      expect(patched.statusCode).toBe(200);
+
+      await app.inject({
+        method: "POST",
+        url: `/api/v1/owner/bots/${botId}/messages`,
+        headers: owner,
+        payload: { text: "How is the fountain?" },
+      });
+      const start = Date.now();
+      while (!received && Date.now() - start < 4000) {
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      expect(received).toBeTruthy();
+      const contentType = String(received!.headers["content-type"] ?? "");
+      expect(contentType).toMatch(/application\/json/i);
+      const header = String(received!.headers["x-hub-signature-256"] ?? "");
+      expect(header).toBe(signBody("s3cret", received!.raw));
+      expect(header).toMatch(/^sha256=[0-9a-f]{64}$/);
+      expect(received!.headers["x-neuralis-signature"]).toBeUndefined();
+      const parsed = JSON.parse(received!.raw.toString("utf8")) as { event: string };
+      expect(parsed.event).toBe("village.message");
+    } finally {
+      stub.close();
+      await close();
+    }
+  });
 });
