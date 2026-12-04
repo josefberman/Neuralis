@@ -19,6 +19,7 @@ mkdir -p /opt/cursor/artifacts "${ROOT}/Shots"
 
 xvfb-run -a -s "-screen 0 1600x1000x24" "${EDITOR_BIN}" \
   -batchmode \
+  -force-glcore \
   -projectPath "${ROOT}" \
   -executeMethod Neuralis.Editor.CaptureShots.Run \
   -quit \

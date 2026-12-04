@@ -6,8 +6,8 @@ namespace Neuralis
     public class ResidentView : MonoBehaviour
     {
         [Tooltip("KayKit adventurers are dungeon-scale; ~0.35–0.45 reads as 1/3 of a 2-storey house.")]
-        public float residentScale = 0.42f;
-        public float proceduralScale = 0.72f;
+        public float residentScale = 0.22f;
+        public float proceduralScale = 0.48f;
         public GameObject[] characterPrefabs;
         public Font labelFont;
 
@@ -77,7 +77,7 @@ namespace Neuralis
             _wired = true;
             if (characterPrefabs != null && characterPrefabs.Length > 0) return;
             var list = new List<GameObject>();
-            foreach (var name in new[] { "Knight", "Mage", "Rogue", "Barbarian", "Rogue_Hooded" })
+            foreach (var name in new[] { "Mage", "Rogue", "Barbarian", "Rogue_Hooded" })
             {
                 var go = VendorLoader.Model(name + ".glb") ?? VendorLoader.Model(name);
                 if (go != null) list.Add(go);

@@ -15,7 +15,7 @@ namespace Neuralis
         [SerializeField] float azimuthDeg = 45f;
         [SerializeField] float distance = 84f;
         [SerializeField] float fov = 32f;
-        [SerializeField] float minDistance = 22f;
+        [SerializeField] float minDistance = 10f;
         [SerializeField] float maxDistance = 130f;
         [SerializeField] float rotateSpeed = 4.5f;
 
@@ -36,7 +36,7 @@ namespace Neuralis
             Apply();
         }
 
-        void Awake()
+        public void EnsureCamera()
         {
             if (cam == null)
             {
@@ -44,14 +44,23 @@ namespace Neuralis
                 _camera = go.AddComponent<Camera>();
                 cam = go.transform;
             }
-            else
+            else if (_camera == null)
             {
                 _camera = cam.GetComponent<Camera>();
+                if (_camera == null) _camera = cam.gameObject.AddComponent<Camera>();
             }
 
             _camera.nearClipPlane = 0.4f;
             _camera.farClipPlane = 520f;
             _camera.fieldOfView = fov;
+            _camera.clearFlags = CameraClearFlags.Skybox;
+            _camera.allowHDR = true;
+            _camera.allowMSAA = true;
+        }
+
+        void Awake()
+        {
+            EnsureCamera();
             _azimuth = azimuthDeg * Mathf.Deg2Rad;
             Apply();
         }
@@ -127,6 +136,7 @@ namespace Neuralis
 
         void Apply()
         {
+            EnsureCamera();
             var elev = elevationDeg * Mathf.Deg2Rad;
             var x = target.x + Mathf.Cos(_azimuth) * Mathf.Cos(elev) * distance;
             var y = target.y + Mathf.Sin(elev) * distance;

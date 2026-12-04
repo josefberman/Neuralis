@@ -6,6 +6,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace Neuralis.Editor
 {
@@ -31,6 +32,7 @@ namespace Neuralis.Editor
             }
 
             var json = FetchSnapshot(app.HttpSnapshotUrl);
+            Debug.Log("CaptureShots fetch len=" + (json?.Length ?? 0) + " from " + app.HttpSnapshotUrl);
             if (string.IsNullOrEmpty(json))
             {
                 Debug.LogError("CaptureShots: no snapshot from " + app.HttpSnapshotUrl);
@@ -38,15 +40,18 @@ namespace Neuralis.Editor
             }
 
             var world = SnapshotJson.ParseWorld(json) ?? SnapshotJson.ParseWorld("{\"type\":\"snapshot\",\"world\":" + json + "}");
-            if (world == null)
+            if (world == null || world.map == null)
             {
-                Debug.LogError("CaptureShots: failed to parse snapshot");
+                Debug.LogError("CaptureShots: failed to parse snapshot. head=" + json.Substring(0, Math.Min(240, json.Length)));
                 return;
             }
 
             world = StageForShots(world);
             app.EnsureInit();
             app.ApplyOffline(world);
+            HideHud();
+            var renderers = UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+            Debug.Log($"CaptureShots: places={world.places?.Length ?? 0} residents={world.residents?.Length ?? 0} map={world.map?.width}x{world.map?.height} renderers={renderers.Length}");
 
             var iso = app.Iso;
             var plaza = new Vector3(38f, 0f, 38f);
@@ -55,18 +60,19 @@ namespace Neuralis.Editor
 
             app.Clock.Apply(10 * 60f);
             app.Town.SetNightWindows(false);
-            iso.SetView(plaza, 45f * Mathf.Deg2Rad, 42f, 36f);
+            // Street toward the south gate, fountain left — matches the reference camera.
+            iso.SetView(new Vector3(38f, 0f, 46.5f), -78f * Mathf.Deg2Rad, 21f, 11.5f);
             Write(iso, Path.Combine(dir, "day-overview.png"));
 
-            iso.SetView(plaza + new Vector3(-4f, 0f, -2f), 52f * Mathf.Deg2Rad, 22f, 32f);
+            iso.SetView(new Vector3(38f, 0f, 38.2f), -32f * Mathf.Deg2Rad, 12.5f, 12.5f);
             Write(iso, Path.Combine(dir, "closeup-fountain.png"));
 
-            iso.SetView(plaza + new Vector3(8f, 0f, 4f), (45f + 90f) * Mathf.Deg2Rad, 24f, 30f);
+            iso.SetView(new Vector3(45.2f, 0f, 45.8f), 155f * Mathf.Deg2Rad, 12.5f, 11.5f);
             Write(iso, Path.Combine(dir, "closeup-houses.png"));
 
             app.Clock.Apply(21 * 60f + 20f);
             app.Town.SetNightWindows(true);
-            iso.SetView(plaza, 45f * Mathf.Deg2Rad, 42f, 36f);
+            iso.SetView(new Vector3(38f, 0f, 46.5f), -78f * Mathf.Deg2Rad, 21f, 11.5f);
             Write(iso, Path.Combine(dir, "night.png"));
 
             Debug.Log("CaptureShots wrote " + dir);
@@ -75,17 +81,25 @@ namespace Neuralis.Editor
 
         public static void Grab() => Run();
 
+        static void HideHud()
+        {
+            foreach (var canvas in UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+                canvas.enabled = false;
+            foreach (var tm in UnityEngine.Object.FindObjectsByType<TextMesh>(FindObjectsSortMode.None))
+                tm.gameObject.SetActive(false);
+        }
+
         static WorldSnapshot StageForShots(WorldSnapshot world)
         {
             world.timeOfDay = 10 * 60;
             if (world.residents == null) return world;
             var spots = new[]
             {
-                new Vec2 { x = 9.2f, y = 8.4f },
-                new Vec2 { x = 8.3f, y = 9.6f },
-                new Vec2 { x = 10.4f, y = 9.2f },
-                new Vec2 { x = 11.2f, y = 8.1f },
-                new Vec2 { x = 7.6f, y = 10.4f },
+                new Vec2 { x = 8.15f, y = 10.8f },
+                new Vec2 { x = 10.45f, y = 10.5f },
+                new Vec2 { x = 8.5f, y = 8.15f },
+                new Vec2 { x = 10.7f, y = 8.35f },
+                new Vec2 { x = 9.2f, y = 12.15f },
             };
             var i = 0;
             foreach (var r in world.residents)
@@ -117,6 +131,7 @@ namespace Neuralis.Editor
 
         static void Write(IsoRtsCamera iso, string path)
         {
+            iso.EnsureCamera();
             var cam = iso.CameraComponent != null ? iso.CameraComponent : Camera.main;
             if (cam == null)
             {
@@ -124,8 +139,21 @@ namespace Neuralis.Editor
                 return;
             }
 
+            cam.enabled = true;
+            cam.tag = "MainCamera";
+            cam.allowHDR = true;
+            cam.allowMSAA = false;
+            cam.nearClipPlane = 0.3f;
+            cam.farClipPlane = 400f;
+            var urpCam = cam.GetComponent<UniversalAdditionalCameraData>();
+            if (urpCam == null) urpCam = cam.gameObject.AddComponent<UniversalAdditionalCameraData>();
+            urpCam.renderPostProcessing = true;
+            urpCam.renderShadows = true;
+            urpCam.renderType = CameraRenderType.Base;
+            Debug.Log($"CaptureShots camera pos={cam.transform.position} fwd={cam.transform.forward} path={path}");
+
             var rt = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32);
-            rt.antiAliasing = 4;
+            rt.antiAliasing = 1;
             var prev = cam.targetTexture;
             cam.targetTexture = rt;
             cam.Render();

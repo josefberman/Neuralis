@@ -4,7 +4,7 @@ namespace Neuralis
 {
     /// <summary>
     /// Procedural low-poly buildings matching the coral/teal village reference.
-    /// Vendor meshes (KayKit / Kenney / Quaternius) are layered on as dressing.
+    /// Vendor meshes (KayKit / Kenney / Quaternius) dress trees, props, and residents.
     /// </summary>
     public static class StylizedKit
     {
@@ -14,30 +14,69 @@ namespace Neuralis
             root.transform.SetParent(parent, false);
             root.transform.SetPositionAndRotation(pos, rot);
 
-            var wallMat = VillageLook.Lit(wall, 0.16f);
-            var roofMat = VillageLook.Lit(roof, 0.22f);
-            var trim = VillageLook.Lit(VillageLook.WindowFrame, 0.2f);
+            var style = Hash(name.Length * 11.3f + pos.x * 0.17f);
+            var gableToStreet = style > 0.34f;
+            var tall = style > 0.62f;
+            var tealBelt = style < 0.22f;
+            var bodyH = tall ? 2.72f : 2.28f;
+            var bodyW = gableToStreet ? 2.95f + style * 0.35f : 3.75f + style * 0.3f;
+            var bodyD = gableToStreet ? 3.85f + (1f - style) * 0.3f : 2.85f + style * 0.25f;
+
+            var wallMat = VillageLook.Lit(wall, 0.12f);
+            var roofMat = VillageLook.Lit(roof, 0.08f);
+            var trim = VillageLook.Lit(VillageLook.WindowFrame, 0.16f);
             var door = VillageLook.Lit(VillageLook.DoorWood, 0.28f);
-            var glass = VillageLook.Lit(VillageLook.WindowGlass, 0.65f);
+            var glass = VillageLook.Lit(VillageLook.WindowGlass, 0.55f);
+            var plinth = VillageLook.Lit(VillageLook.CreamShadow, 0.1f);
+            var beltCol = tealBelt ? VillageLook.TrimTeal : Color.Lerp(wall, VillageLook.WallTanDeep, 0.62f);
+            var belt = VillageLook.Lit(beltCol, 0.12f);
+            var quoin = VillageLook.Lit(Color.Lerp(wall, VillageLook.WallTanDeep, 0.4f), 0.12f);
 
-            VillageLook.Box("Body", new Vector3(2.7f, 1.85f, 2.45f), wallMat, root.transform, new Vector3(0f, 0.92f, 0f));
-            VillageLook.Box("Plinth", new Vector3(2.85f, 0.16f, 2.6f), VillageLook.Lit(VillageLook.CreamShadow, 0.12f), root.transform, new Vector3(0f, 0.08f, 0f));
+            VillageLook.Box("Body", new Vector3(bodyW, bodyH, bodyD), wallMat, root.transform, new Vector3(0f, bodyH * 0.5f, 0f));
+            VillageLook.Box("Plinth", new Vector3(bodyW + 0.22f, 0.18f, bodyD + 0.22f), plinth, root.transform, new Vector3(0f, 0.09f, 0f));
+            VillageLook.Box("Belt", new Vector3(bodyW + 0.1f, 0.22f, bodyD + 0.1f), belt, root.transform, new Vector3(0f, 0.95f, 0f));
+            VillageLook.Box("QuoinL", new Vector3(0.16f, bodyH * 0.92f, 0.16f), quoin, root.transform, new Vector3(-bodyW * 0.5f, bodyH * 0.5f, bodyD * 0.5f));
+            VillageLook.Box("QuoinR", new Vector3(0.16f, bodyH * 0.92f, 0.16f), quoin, root.transform, new Vector3(bodyW * 0.5f, bodyH * 0.5f, bodyD * 0.5f));
 
-            var roofGo = VillageLook.MeshObject("Roof", VillageLook.GablePrism(2.95f, 2.7f, 1.15f), roofMat, root.transform,
-                new Vector3(0f, 1.82f, 0f), Quaternion.identity);
-            roofGo.transform.localRotation = Quaternion.identity;
+            var roofYaw = gableToStreet ? Quaternion.identity : Quaternion.Euler(0f, 90f, 0f);
+            var roofW = gableToStreet ? bodyW + 0.55f : bodyD + 0.55f;
+            var roofD = gableToStreet ? bodyD + 0.45f : bodyW + 0.45f;
+            var roofH = tall ? 1.72f : 1.48f;
+            VillageLook.MeshObject("Roof", VillageLook.GablePrism(roofW, roofD, roofH), roofMat, root.transform,
+                new Vector3(0f, bodyH - 0.04f, 0f), roofYaw);
+            VillageLook.Box("Eave", new Vector3(gableToStreet ? bodyW + 0.5f : bodyD + 0.5f, 0.07f, gableToStreet ? bodyD + 0.4f : bodyW + 0.4f),
+                roofMat, root.transform, new Vector3(0f, bodyH - 0.02f, 0f));
 
-            VillageLook.Box("Chimney", new Vector3(0.28f, 0.7f, 0.28f), VillageLook.Lit(VillageLook.WallTanDeep, 0.2f),
-                root.transform, new Vector3(0.7f, 2.55f, -0.35f));
-            VillageLook.Box("Door", new Vector3(0.48f, 0.9f, 0.08f), door, root.transform, new Vector3(0f, 0.5f, 1.26f));
-            Window(root.transform, new Vector3(-0.72f, 1.05f, 1.24f), glass, trim);
-            Window(root.transform, new Vector3(0.72f, 1.05f, 1.24f), glass, trim);
+            VillageLook.Box("Chimney", new Vector3(0.38f, 1.05f, 0.38f), VillageLook.Lit(VillageLook.WallTanDeep, 0.16f),
+                root.transform, new Vector3(bodyW * 0.28f, bodyH + roofH * 0.45f, -bodyD * 0.22f));
+            VillageLook.Box("ChimneyCap", new Vector3(0.46f, 0.08f, 0.46f), VillageLook.Lit(VillageLook.CreamShadow, 0.14f),
+                root.transform, new Vector3(bodyW * 0.28f, bodyH + roofH * 0.45f + 0.56f, -bodyD * 0.22f));
+
+            var zFront = bodyD * 0.5f + 0.03f;
+            VillageLook.Box("Door", new Vector3(0.62f, 1.22f, 0.1f), door, root.transform, new Vector3(0f, 0.7f, zFront));
+            VillageLook.Box("DoorStep", new Vector3(0.85f, 0.12f, 0.42f), plinth, root.transform, new Vector3(0f, 0.06f, zFront + 0.18f));
+            Window(root.transform, new Vector3(-bodyW * 0.3f, 1.42f, zFront), glass, trim, 0.48f, 0.62f);
+            Window(root.transform, new Vector3(bodyW * 0.3f, 1.42f, zFront), glass, trim, 0.48f, 0.62f);
+            if (tall)
+                Window(root.transform, new Vector3(0f, 2.22f, zFront), glass, trim, 0.4f, 0.48f);
+            Window(root.transform, new Vector3(bodyW * 0.5f + 0.03f, 1.38f, 0.15f), glass, trim, 0.42f, 0.56f, 90f);
+
+            var shutter = VillageLook.Lit(Color.Lerp(roof, VillageLook.TrimTeal, 0.25f), 0.16f);
+            VillageLook.Box("ShutL", new Vector3(0.12f, 0.62f, 0.05f), shutter, root.transform, new Vector3(-bodyW * 0.3f - 0.32f, 1.42f, zFront));
+            VillageLook.Box("ShutR", new Vector3(0.12f, 0.62f, 0.05f), shutter, root.transform, new Vector3(-bodyW * 0.3f + 0.32f, 1.42f, zFront));
+
+            if (style > 0.48f)
+            {
+                VillageLook.MeshObject("DormerRoof", VillageLook.GablePrism(1.05f, 0.9f, 0.58f), roofMat, root.transform,
+                    new Vector3(-0.55f, bodyH + 0.12f, zFront - 0.55f), Quaternion.identity);
+                Window(root.transform, new Vector3(-0.55f, bodyH + 0.02f, zFront - 0.12f), glass, trim, 0.32f, 0.34f);
+            }
 
             if (awning)
             {
-                VillageLook.Box("Awning", new Vector3(2.2f, 0.08f, 0.85f), VillageLook.Lit(VillageLook.RoofCoral, 0.3f),
-                    root.transform, new Vector3(0f, 1.42f, 1.45f));
-                root.transform.Find("Awning").localRotation = Quaternion.Euler(-18f, 0f, 0f);
+                var awn = VillageLook.Box("Awning", new Vector3(bodyW * 0.78f, 0.08f, 1.05f), VillageLook.Lit(VillageLook.RoofCoral, 0.26f),
+                    root.transform, new Vector3(0f, 1.72f, zFront + 0.38f));
+                awn.transform.localRotation = Quaternion.Euler(-18f, 0f, 0f);
             }
 
             return root;
@@ -48,48 +87,48 @@ namespace Neuralis
             var root = new GameObject("TownHall");
             root.transform.SetParent(parent, false);
             root.transform.SetPositionAndRotation(pos, rot);
-            var wall = VillageLook.Lit(VillageLook.WallSand, 0.16f);
-            var wallDeep = VillageLook.Lit(VillageLook.WallTanDeep, 0.16f);
-            var roof = VillageLook.Lit(VillageLook.RoofCoral, 0.22f);
-            var cream = VillageLook.Lit(VillageLook.Fountain, 0.14f);
+            var wall = VillageLook.Lit(VillageLook.WallSand, 0.14f);
+            var wallDeep = VillageLook.Lit(VillageLook.WallTanDeep, 0.14f);
+            var roof = VillageLook.Lit(VillageLook.RoofCoral, 0.2f);
+            var cream = VillageLook.Lit(VillageLook.Fountain, 0.12f);
+            var glass = VillageLook.Lit(VillageLook.WindowGlass, 0.62f);
+            var trim = VillageLook.Lit(VillageLook.WindowFrame, 0.18f);
 
-            VillageLook.Box("Base", new Vector3(3.6f, 2.15f, 3.15f), wall, root.transform, new Vector3(0f, 1.08f, 0f));
-            VillageLook.Box("Belt", new Vector3(3.7f, 0.22f, 3.25f), wallDeep, root.transform, new Vector3(0f, 1.55f, 0f));
-            VillageLook.MeshObject("Roof", VillageLook.GablePrism(3.95f, 3.45f, 1.05f), roof, root.transform,
-                new Vector3(0f, 2.18f, 0f), Quaternion.identity);
+            VillageLook.Box("Base", new Vector3(4.6f, 2.85f, 3.9f), wall, root.transform, new Vector3(0f, 1.42f, 0f));
+            VillageLook.Box("Belt", new Vector3(4.78f, 0.26f, 4.08f), wallDeep, root.transform, new Vector3(0f, 1.85f, 0f));
+            VillageLook.MeshObject("Roof", VillageLook.GablePrism(5.15f, 4.35f, 1.45f), roof, root.transform,
+                new Vector3(0f, 2.82f, 0f), Quaternion.identity);
 
-            Tower(root.transform, new Vector3(-1.55f, 0f, -0.9f), 1.15f, 3.6f, wall, roof);
-            Tower(root.transform, new Vector3(1.55f, 0f, -0.9f), 1.15f, 3.2f, wall, VillageLook.Lit(VillageLook.RoofTeal, 0.22f));
+            Tower(root.transform, new Vector3(-2.05f, 0f, -1.15f), 1.45f, 4.55f, wall, roof);
+            Tower(root.transform, new Vector3(2.05f, 0f, -1.15f), 1.45f, 4.05f, wall, VillageLook.Lit(VillageLook.RoofTeal, 0.2f));
 
-            VillageLook.Box("Steps", new Vector3(2.1f, 0.22f, 0.7f), cream, root.transform, new Vector3(0f, 0.12f, 1.85f));
-            var glass = VillageLook.Lit(VillageLook.WindowGlass, 0.65f);
-            var trim = VillageLook.Lit(VillageLook.WindowFrame, 0.2f);
-            Window(root.transform, new Vector3(-0.85f, 1.2f, 1.6f), glass, trim, 0.42f, 0.7f);
-            Window(root.transform, new Vector3(0.85f, 1.2f, 1.6f), glass, trim, 0.42f, 0.7f);
-            VillageLook.Box("Door", new Vector3(0.7f, 1.15f, 0.1f), VillageLook.Lit(VillageLook.DoorWood, 0.28f),
-                root.transform, new Vector3(0f, 0.7f, 1.6f));
+            VillageLook.Box("Steps", new Vector3(2.55f, 0.22f, 0.85f), cream, root.transform, new Vector3(0f, 0.11f, 2.28f));
+            Window(root.transform, new Vector3(-1.05f, 1.55f, 1.98f), glass, trim, 0.5f, 0.82f);
+            Window(root.transform, new Vector3(1.05f, 1.55f, 1.98f), glass, trim, 0.5f, 0.82f);
+            VillageLook.Box("Door", new Vector3(0.82f, 1.42f, 0.12f), VillageLook.Lit(VillageLook.DoorWood, 0.28f),
+                root.transform, new Vector3(0f, 0.82f, 1.98f));
             return root;
         }
 
         public static GameObject Library(Transform parent, Vector3 pos, Quaternion rot)
         {
             var root = House(parent, pos, rot, VillageLook.WallTan, VillageLook.RoofTeal, "Library");
-            VillageLook.Box("Stack", new Vector3(1.4f, 0.35f, 0.35f), VillageLook.Lit(VillageLook.Cream, 0.2f),
-                root.transform, new Vector3(0f, 1.7f, 1.2f));
+            VillageLook.Box("Stack", new Vector3(1.4f, 0.32f, 0.32f), VillageLook.Lit(VillageLook.Cream, 0.18f),
+                root.transform, new Vector3(0f, 1.72f, 1.22f));
             return root;
         }
 
         public static GameObject Cafe(Transform parent, Vector3 pos, Quaternion rot)
         {
-            return House(parent, pos, rot, VillageLook.WallSand, VillageLook.RoofTerracotta, "Cafe", awning: true);
+            return House(parent, pos, rot, VillageLook.WallGray, VillageLook.RoofCoral, "Cafe", awning: true);
         }
 
         public static GameObject Workshop(Transform parent, Vector3 pos, Quaternion rot)
         {
-            var root = House(parent, pos, rot, VillageLook.WallGray, VillageLook.RoofSlate, "Workshop");
-            VillageLook.Box("Crate", new Vector3(0.7f, 0.55f, 0.7f), VillageLook.Lit(VillageLook.Wood, 0.35f),
+            var root = House(parent, pos, rot, VillageLook.WallTan, VillageLook.RoofTerracotta, "Workshop");
+            VillageLook.Box("Crate", new Vector3(0.7f, 0.55f, 0.7f), VillageLook.Lit(VillageLook.Wood, 0.32f),
                 root.transform, new Vector3(1.7f, 0.28f, 1.1f));
-            VillageLook.Cylinder("Stack", 0.16f, 1.3f, VillageLook.Lit(HexColor(0x3F3F46), 0.3f),
+            VillageLook.Cylinder("Stack", 0.16f, 1.3f, VillageLook.Lit(HexColor(0x3F3F46), 0.28f),
                 root.transform, new Vector3(1.15f, 2.55f, -0.4f));
             return root;
         }
@@ -99,18 +138,18 @@ namespace Neuralis
             var root = new GameObject("Fountain");
             root.transform.SetParent(parent, false);
             root.transform.position = pos;
-            var stone = VillageLook.Lit(VillageLook.Fountain, 0.28f);
+            var stone = VillageLook.Lit(VillageLook.Fountain, 0.22f);
             var water = VillageLook.WaterMat();
 
-            VillageLook.Cylinder("Plinth", 2.55f, 0.22f, stone, root.transform, new Vector3(0f, 0.11f, 0f));
-            VillageLook.Cylinder("Basin", 2.15f, 0.42f, stone, root.transform, new Vector3(0f, 0.32f, 0f));
-            VillageLook.Cylinder("WaterOuter", 1.92f, 0.08f, water, root.transform, new Vector3(0f, 0.46f, 0f));
-            VillageLook.Cylinder("Inner", 0.95f, 0.95f, stone, root.transform, new Vector3(0f, 0.72f, 0f));
-            VillageLook.Cylinder("Bowl", 1.15f, 0.22f, stone, root.transform, new Vector3(0f, 1.18f, 0f));
-            VillageLook.Cylinder("WaterInner", 0.92f, 0.06f, water, root.transform, new Vector3(0f, 1.28f, 0f));
-            VillageLook.Cylinder("Spout", 0.28f, 0.35f, stone, root.transform, new Vector3(0f, 1.45f, 0f));
+            VillageLook.Cylinder("Plinth", 3.35f, 0.22f, stone, root.transform, new Vector3(0f, 0.11f, 0f));
+            VillageLook.Cylinder("Basin", 2.85f, 0.52f, stone, root.transform, new Vector3(0f, 0.4f, 0f));
+            VillageLook.Cylinder("WaterOuter", 2.52f, 0.1f, water, root.transform, new Vector3(0f, 0.62f, 0f));
+            VillageLook.Cylinder("Inner", 1.05f, 1.15f, stone, root.transform, new Vector3(0f, 0.88f, 0f));
+            VillageLook.Cylinder("Bowl", 1.42f, 0.24f, stone, root.transform, new Vector3(0f, 1.42f, 0f));
+            VillageLook.Cylinder("WaterInner", 1.18f, 0.07f, water, root.transform, new Vector3(0f, 1.54f, 0f));
+            VillageLook.Cylinder("Spout", 0.28f, 0.32f, stone, root.transform, new Vector3(0f, 1.72f, 0f));
 
-            CubeTree(root.transform, Vector3.up * 1.55f, 1f);
+            CubeTree(root.transform, Vector3.up * 1.82f, 1.22f);
             return root;
         }
 
@@ -120,24 +159,62 @@ namespace Neuralis
             root.transform.SetParent(parent, false);
             root.transform.localPosition = localPos;
             root.transform.localScale = Vector3.one * scale;
-            var trunk = VillageLook.Lit(VillageLook.Wood, 0.2f);
-            VillageLook.Box("Trunk", new Vector3(0.28f, 0.7f, 0.28f), trunk, root.transform, new Vector3(0f, 0.2f, 0f));
+            var trunk = VillageLook.Lit(VillageLook.Wood, 0.18f);
+            var leafA = VillageLook.Lit(VillageLook.LeafA, 0.1f);
+            var leafB = VillageLook.Lit(VillageLook.LeafB, 0.1f);
+            var leafC = VillageLook.Lit(VillageLook.LeafC, 0.1f);
+            VillageLook.Box("Trunk", new Vector3(0.22f, 0.48f, 0.22f), trunk, root.transform, new Vector3(0f, 0.1f, 0f));
 
-            var n = 86;
+            var n = 168;
             for (var i = 0; i < n; i++)
             {
                 var h = Hash(i * 19.17f + 3.1f);
                 var h2 = Hash(i * 7.7f + 11.3f);
                 var h3 = Hash(i * 13.9f + 0.7f);
                 var yaw = h * Mathf.PI * 2f;
-                var pitch = (h2 - 0.35f) * 1.4f;
-                var r = 0.15f + h3 * 1.15f;
-                var y = 0.55f + Mathf.Abs(Mathf.Sin(h2 * 6.2f)) * 1.7f + h * 0.4f;
-                var leaf = Color.Lerp(VillageLook.LeafA, Color.Lerp(VillageLook.LeafB, VillageLook.LeafC, h2), h);
-                var size = 0.16f + h3 * 0.22f;
-                var cube = VillageLook.Box($"Leaf_{i}", Vector3.one * size, VillageLook.Lit(leaf, 0.12f),
+                var pitch = (h2 - 0.42f) * 1.15f;
+                var r = 0.08f + h3 * 0.92f;
+                var y = 0.42f + Mathf.Abs(Mathf.Sin(h2 * 6.2f)) * 1.55f + h * 0.35f;
+                var mat = h2 < 0.33f ? leafA : h2 < 0.66f ? leafB : leafC;
+                var size = 0.09f + h3 * 0.11f;
+                var cube = VillageLook.Box($"Leaf_{i}", Vector3.one * size, mat,
                     root.transform, new Vector3(Mathf.Cos(yaw) * r * Mathf.Cos(pitch), y, Mathf.Sin(yaw) * r * Mathf.Cos(pitch)));
                 cube.transform.localRotation = Quaternion.Euler(h * 50f, h2 * 80f, h3 * 40f);
+            }
+            return root;
+        }
+
+        public static GameObject RoundedTree(Transform parent, Vector3 pos, float scale)
+        {
+            var root = new GameObject("RoundedTree");
+            root.transform.SetParent(parent, false);
+            root.transform.position = pos;
+            root.transform.localScale = Vector3.one * scale;
+            var trunk = VillageLook.Lit(VillageLook.Wood, 0.18f);
+            var leaf = VillageLook.Lit(Color.Lerp(VillageLook.LeafA, VillageLook.LeafB, Hash(pos.x + pos.z)), 0.1f);
+            VillageLook.Cylinder("Trunk", 0.16f, 1.15f, trunk, root.transform, new Vector3(0f, 0.55f, 0f));
+            VillageLook.Sphere("Canopy", 1.55f, leaf, root.transform, new Vector3(0f, 1.55f, 0f));
+            VillageLook.Sphere("CanopyR", 1.05f, VillageLook.Lit(VillageLook.LeafC, 0.1f), root.transform, new Vector3(0.45f, 1.45f, 0.2f));
+            VillageLook.Sphere("CanopyL", 0.95f, VillageLook.Lit(VillageLook.LeafB, 0.1f), root.transform, new Vector3(-0.4f, 1.7f, -0.15f));
+            VillageLook.Sphere("CanopyT", 0.72f, leaf, root.transform, new Vector3(0.05f, 2.15f, 0.05f));
+            return root;
+        }
+
+        public static GameObject Cloud(Transform parent, Vector3 pos, float scale)
+        {
+            var root = new GameObject("Cloud");
+            root.transform.SetParent(parent, false);
+            root.transform.position = pos;
+            root.transform.localScale = Vector3.one * scale;
+            var mat = VillageLook.Lit(VillageLook.Cloud, 0.05f);
+            VillageLook.Sphere("A", 2.4f, mat, root.transform, Vector3.zero);
+            VillageLook.Sphere("B", 1.8f, mat, root.transform, new Vector3(1.4f, 0.15f, 0.2f));
+            VillageLook.Sphere("C", 1.6f, mat, root.transform, new Vector3(-1.2f, 0.1f, -0.15f));
+            root.transform.localScale = new Vector3(scale, scale * 0.45f, scale * 0.7f);
+            foreach (var r in root.GetComponentsInChildren<Renderer>())
+            {
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
             }
             return root;
         }
@@ -147,10 +224,11 @@ namespace Neuralis
             var root = new GameObject("Lamp");
             root.transform.SetParent(parent, false);
             root.transform.position = pos;
-            var teal = VillageLook.Lit(VillageLook.LampTeal, 0.35f);
-            VillageLook.Cylinder("Pole", 0.07f, 2.1f, teal, root.transform, new Vector3(0f, 1.05f, 0f));
-            VillageLook.Box("Head", new Vector3(0.32f, 0.38f, 0.32f), VillageLook.Lit(VillageLook.Cream, 0.7f),
-                root.transform, new Vector3(0f, 2.2f, 0f));
+            var teal = VillageLook.Lit(VillageLook.LampTeal, 0.32f);
+            VillageLook.Cylinder("Pole", 0.07f, 2.15f, teal, root.transform, new Vector3(0f, 1.08f, 0f));
+            VillageLook.Box("Arm", new Vector3(0.08f, 0.08f, 0.28f), teal, root.transform, new Vector3(0f, 2.18f, 0f));
+            VillageLook.Box("Head", new Vector3(0.34f, 0.4f, 0.34f), VillageLook.Lit(VillageLook.Cream, 0.7f),
+                root.transform, new Vector3(0f, 2.22f, 0f));
             var light = root.AddComponent<Light>();
             light.type = LightType.Point;
             light.color = new Color(1f, 0.92f, 0.72f);
@@ -164,10 +242,10 @@ namespace Neuralis
             var root = new GameObject("Bench");
             root.transform.SetParent(parent, false);
             root.transform.SetPositionAndRotation(pos, rot);
-            var mat = VillageLook.Lit(VillageLook.RoofTeal, 0.22f);
-            VillageLook.Box("Seat", new Vector3(1.35f, 0.14f, 0.42f), mat, root.transform, new Vector3(0f, 0.38f, 0f));
-            VillageLook.Box("LegL", new Vector3(0.12f, 0.36f, 0.42f), mat, root.transform, new Vector3(-0.52f, 0.18f, 0f));
-            VillageLook.Box("LegR", new Vector3(0.12f, 0.36f, 0.42f), mat, root.transform, new Vector3(0.52f, 0.18f, 0f));
+            var mat = VillageLook.Lit(VillageLook.RoofTeal, 0.2f);
+            VillageLook.Box("Seat", new Vector3(1.4f, 0.14f, 0.44f), mat, root.transform, new Vector3(0f, 0.38f, 0f));
+            VillageLook.Box("LegL", new Vector3(0.12f, 0.36f, 0.44f), mat, root.transform, new Vector3(-0.54f, 0.18f, 0f));
+            VillageLook.Box("LegR", new Vector3(0.12f, 0.36f, 0.44f), mat, root.transform, new Vector3(0.54f, 0.18f, 0f));
             return root;
         }
 
@@ -176,9 +254,11 @@ namespace Neuralis
             var root = new GameObject("Banner");
             root.transform.SetParent(parent, false);
             root.transform.position = pos;
-            VillageLook.Cylinder("Pole", 0.05f, 2.4f, VillageLook.Lit(VillageLook.Wood, 0.25f), root.transform, new Vector3(0f, 1.2f, 0f));
-            VillageLook.Box("Cloth", new Vector3(0.55f, 1.1f, 0.06f), VillageLook.Lit(VillageLook.Banner, 0.35f),
-                root.transform, new Vector3(0.32f, 1.55f, 0f));
+            VillageLook.Cylinder("Pole", 0.05f, 2.45f, VillageLook.Lit(VillageLook.Wood, 0.22f), root.transform, new Vector3(0f, 1.22f, 0f));
+            VillageLook.Box("Cloth", new Vector3(0.55f, 1.15f, 0.06f), VillageLook.Lit(VillageLook.Banner, 0.32f),
+                root.transform, new Vector3(0.32f, 1.58f, 0f));
+            VillageLook.Box("ClothB", new Vector3(0.5f, 0.85f, 0.05f), VillageLook.Lit(VillageLook.RoofCoral, 0.32f),
+                root.transform, new Vector3(0.3f, 1.35f, -0.04f));
             return root;
         }
 
@@ -187,18 +267,18 @@ namespace Neuralis
             var root = new GameObject("Cart");
             root.transform.SetParent(parent, false);
             root.transform.SetPositionAndRotation(pos, rot);
-            var wood = VillageLook.Lit(VillageLook.Wood, 0.3f);
-            VillageLook.Box("Bed", new Vector3(1.6f, 0.16f, 1.05f), wood, root.transform, new Vector3(0f, 0.55f, 0f));
-            VillageLook.Box("RailL", new Vector3(1.6f, 0.45f, 0.08f), wood, root.transform, new Vector3(0f, 0.78f, -0.5f));
-            VillageLook.Box("RailR", new Vector3(1.6f, 0.45f, 0.08f), wood, root.transform, new Vector3(0f, 0.78f, 0.5f));
-            Wheel(root.transform, new Vector3(-0.55f, 0.38f, 0.58f));
-            Wheel(root.transform, new Vector3(-0.55f, 0.38f, -0.58f));
-            Wheel(root.transform, new Vector3(0.55f, 0.38f, 0.58f));
-            Wheel(root.transform, new Vector3(0.55f, 0.38f, -0.58f));
-            VillageLook.Cylinder("BarrelA", 0.32f, 0.7f, VillageLook.Lit(HexColor(0x8B5A2B), 0.35f),
-                root.transform, new Vector3(0.15f, 0.95f, 0.15f));
-            VillageLook.Cylinder("BarrelB", 0.28f, 0.6f, VillageLook.Lit(HexColor(0x7A4A22), 0.35f),
-                root.transform, new Vector3(-0.35f, 0.9f, -0.1f));
+            var wood = VillageLook.Lit(VillageLook.Wood, 0.28f);
+            VillageLook.Box("Bed", new Vector3(1.65f, 0.16f, 1.08f), wood, root.transform, new Vector3(0f, 0.55f, 0f));
+            VillageLook.Box("RailL", new Vector3(1.65f, 0.48f, 0.08f), wood, root.transform, new Vector3(0f, 0.8f, -0.52f));
+            VillageLook.Box("RailR", new Vector3(1.65f, 0.48f, 0.08f), wood, root.transform, new Vector3(0f, 0.8f, 0.52f));
+            Wheel(root.transform, new Vector3(-0.55f, 0.38f, 0.6f));
+            Wheel(root.transform, new Vector3(-0.55f, 0.38f, -0.6f));
+            Wheel(root.transform, new Vector3(0.55f, 0.38f, 0.6f));
+            Wheel(root.transform, new Vector3(0.55f, 0.38f, -0.6f));
+            VillageLook.Cylinder("BarrelA", 0.34f, 0.72f, VillageLook.Lit(HexColor(0x8B5A2B), 0.32f),
+                root.transform, new Vector3(0.18f, 0.98f, 0.12f));
+            VillageLook.Cylinder("BarrelB", 0.3f, 0.62f, VillageLook.Lit(HexColor(0x7A4A22), 0.32f),
+                root.transform, new Vector3(-0.38f, 0.92f, -0.12f));
             return root;
         }
 
@@ -207,13 +287,23 @@ namespace Neuralis
             var root = new GameObject("Gate");
             root.transform.SetParent(parent, false);
             root.transform.SetPositionAndRotation(pos, rot);
-            var wall = VillageLook.Lit(VillageLook.WallTan, 0.16f);
-            var deep = VillageLook.Lit(VillageLook.WallTanDeep, 0.16f);
-            VillageLook.Box("Left", new Vector3(1.1f, 3.4f, 1.4f), wall, root.transform, new Vector3(-1.7f, 1.7f, 0f));
-            VillageLook.Box("Right", new Vector3(1.1f, 3.4f, 1.4f), wall, root.transform, new Vector3(1.7f, 1.7f, 0f));
-            VillageLook.Box("Top", new Vector3(4.5f, 0.7f, 1.5f), deep, root.transform, new Vector3(0f, 3.5f, 0f));
-            VillageLook.Box("CrenL", new Vector3(0.55f, 0.45f, 1.5f), wall, root.transform, new Vector3(-1.9f, 4.05f, 0f));
-            VillageLook.Box("CrenR", new Vector3(0.55f, 0.45f, 1.5f), wall, root.transform, new Vector3(1.9f, 4.05f, 0f));
+            var wall = VillageLook.Lit(VillageLook.WallTan, 0.12f);
+            var deep = VillageLook.Lit(VillageLook.WallTanDeep, 0.12f);
+            VillageLook.Box("Left", new Vector3(1.45f, 3.6f, 1.7f), wall, root.transform, new Vector3(-2.05f, 1.8f, 0f));
+            VillageLook.Box("Right", new Vector3(1.45f, 3.6f, 1.7f), wall, root.transform, new Vector3(2.05f, 1.8f, 0f));
+            VillageLook.Box("BeltL", new Vector3(1.55f, 0.5f, 1.8f), deep, root.transform, new Vector3(-2.05f, 1.2f, 0f));
+            VillageLook.Box("BeltR", new Vector3(1.55f, 0.5f, 1.8f), deep, root.transform, new Vector3(2.05f, 1.2f, 0f));
+            for (var i = 0; i <= 8; i++)
+            {
+                var ang = Mathf.Lerp(180f, 0f, i / 8f) * Mathf.Deg2Rad;
+                var p = new Vector3(Mathf.Cos(ang) * 1.85f, 3.15f + Mathf.Sin(ang) * 1.25f, 0f);
+                VillageLook.Box($"Arch_{i}", new Vector3(0.55f, 0.42f, 1.7f), wall, root.transform, p);
+            }
+            VillageLook.Box("CrenL", new Vector3(0.65f, 0.48f, 1.8f), wall, root.transform, new Vector3(-2.25f, 4.7f, 0f));
+            VillageLook.Box("CrenR", new Vector3(0.65f, 0.48f, 1.8f), wall, root.transform, new Vector3(2.25f, 4.7f, 0f));
+            VillageLook.Box("CrenC", new Vector3(0.7f, 0.36f, 1.8f), wall, root.transform, new Vector3(0f, 4.62f, 0f));
+            Tower(root.transform, new Vector3(-3.35f, 0f, -0.15f), 1.4f, 5.1f, wall, VillageLook.Lit(VillageLook.RoofCoral, 0.08f));
+            Tower(root.transform, new Vector3(3.35f, 0f, -0.15f), 1.4f, 4.75f, wall, VillageLook.Lit(VillageLook.RoofTeal, 0.08f));
             return root;
         }
 
@@ -222,14 +312,14 @@ namespace Neuralis
             var root = new GameObject("Flowers");
             root.transform.SetParent(parent, false);
             root.transform.position = pos;
-            var dirt = VillageLook.Lit(HexColor(0x6B4F32), 0.15f);
-            VillageLook.Box("Bed", new Vector3(1.1f, 0.12f, 0.7f), dirt, root.transform, new Vector3(0f, 0.06f, 0f));
-            for (var i = 0; i < 7; i++)
+            var dirt = VillageLook.Lit(HexColor(0x6B4F32), 0.14f);
+            VillageLook.Box("Bed", new Vector3(1.15f, 0.12f, 0.72f), dirt, root.transform, new Vector3(0f, 0.06f, 0f));
+            for (var i = 0; i < 8; i++)
             {
                 var h = Hash(i * 8.3f + pos.x);
                 var col = Color.Lerp(VillageLook.RoofCoral, VillageLook.RoofTerracotta, h);
-                VillageLook.Box($"Bloom_{i}", new Vector3(0.12f, 0.12f, 0.12f), VillageLook.Lit(col, 0.2f),
-                    root.transform, new Vector3((h - 0.5f) * 0.8f, 0.18f, (Hash(i * 3.7f) - 0.5f) * 0.45f));
+                VillageLook.Box($"Bloom_{i}", new Vector3(0.13f, 0.13f, 0.13f), VillageLook.Lit(col, 0.18f),
+                    root.transform, new Vector3((h - 0.5f) * 0.85f, 0.18f, (Hash(i * 3.7f) - 0.5f) * 0.48f));
             }
             return root;
         }
@@ -239,9 +329,9 @@ namespace Neuralis
             var root = new GameObject(name);
             root.transform.SetParent(parent, false);
             root.transform.position = pos;
-            var skin = VillageLook.Lit(new Color(0.92f, 0.78f, 0.66f), 0.25f);
-            var cloth = VillageLook.Lit(tunic, 0.22f);
-            var dark = VillageLook.Lit(Color.Lerp(tunic, Color.black, 0.45f), 0.22f);
+            var skin = VillageLook.Lit(new Color(0.92f, 0.78f, 0.66f), 0.22f);
+            var cloth = VillageLook.Lit(tunic, 0.2f);
+            var dark = VillageLook.Lit(Color.Lerp(tunic, Color.black, 0.45f), 0.2f);
             VillageLook.Box("Pelvis", new Vector3(0.38f, 0.18f, 0.22f), cloth, root.transform, new Vector3(0f, 0.72f, 0f));
             VillageLook.Box("Torso", new Vector3(0.42f, 0.5f, 0.24f), cloth, root.transform, new Vector3(0f, 1.05f, 0f));
             var head = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -264,26 +354,39 @@ namespace Neuralis
         {
             VillageLook.Box("Tower", new Vector3(size, height, size), wall, parent, local + Vector3.up * (height * 0.5f));
             VillageLook.Box("Cren", new Vector3(size + 0.08f, 0.22f, size + 0.08f), wall, parent, local + Vector3.up * height);
-            VillageLook.MeshObject("TowerRoof", VillageLook.GablePrism(size + 0.2f, size + 0.2f, 0.55f), roof, parent,
+            VillageLook.MeshObject("TowerRoof", VillageLook.GablePrism(size + 0.22f, size + 0.22f, 0.55f), roof, parent,
                 local + Vector3.up * (height + 0.22f), Quaternion.identity);
         }
 
-        static void Window(Transform parent, Vector3 pos, Material glass, Material frame, float w = 0.38f, float h = 0.48f)
+        static void Window(Transform parent, Vector3 pos, Material glass, Material frame, float w = 0.38f, float h = 0.48f, float yaw = 0f)
         {
-            VillageLook.Box("Frame", new Vector3(w + 0.08f, h + 0.08f, 0.07f), frame, parent, pos);
-            VillageLook.Box("Glass", new Vector3(w, h, 0.05f), glass, parent, pos + Vector3.forward * 0.02f);
+            var rot = Quaternion.Euler(0f, yaw, 0f);
+            var frameGo = VillageLook.Box("Frame", new Vector3(w + 0.1f, h + 0.1f, 0.08f), frame, parent, pos);
+            frameGo.transform.localRotation = rot;
+            var glassGo = VillageLook.Box("Glass", new Vector3(w, h, 0.05f), glass, parent, pos + rot * Vector3.forward * 0.02f);
+            glassGo.transform.localRotation = rot;
+            var mullion = VillageLook.Box("Mullion", new Vector3(0.04f, h, 0.06f), frame, parent, pos + rot * Vector3.forward * 0.03f);
+            mullion.transform.localRotation = rot;
         }
 
         static void Wheel(Transform parent, Vector3 local)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            go.name = "Wheel";
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = local;
-            go.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
-            go.transform.localScale = new Vector3(0.72f, 0.05f, 0.72f);
-            go.GetComponent<Renderer>().sharedMaterial = VillageLook.Lit(VillageLook.CreamShadow, 0.2f);
-            Object.Destroy(go.GetComponent<Collider>());
+            var root = new GameObject("Wheel");
+            root.transform.SetParent(parent, false);
+            root.transform.localPosition = local;
+            var rim = VillageLook.Lit(new Color(0.78f, 0.74f, 0.66f), 0.16f);
+            var hub = VillageLook.Lit(VillageLook.Wood, 0.22f);
+            for (var i = 0; i < 8; i++)
+            {
+                var a = i * 45f * Mathf.Deg2Rad;
+                var p = new Vector3(Mathf.Cos(a) * 0.32f, Mathf.Sin(a) * 0.32f, 0f);
+                var seg = VillageLook.Box($"Rim_{i}", new Vector3(0.2f, 0.14f, 0.08f), rim, root.transform, p);
+                seg.transform.localRotation = Quaternion.Euler(0f, 0f, i * 45f);
+            }
+            VillageLook.Box("SpokeH", new Vector3(0.52f, 0.06f, 0.05f), hub, root.transform, Vector3.zero);
+            VillageLook.Box("SpokeV", new Vector3(0.06f, 0.52f, 0.05f), hub, root.transform, Vector3.zero);
+            var cap = VillageLook.Cylinder("Hub", 0.09f, 0.1f, hub, root.transform, Vector3.zero);
+            cap.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
         }
 
         static Color HexColor(int rgb)

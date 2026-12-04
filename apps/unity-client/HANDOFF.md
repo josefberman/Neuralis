@@ -1,86 +1,42 @@
 # Handoff for the next agent
 
-Josef wants a **Unity 6 LTS + URP** client that looks like the attached stylized village reference (coral/teal roofs, tan plaster, pale cream cobble, tiered fountain, rounded trees, saturated lighting). Branch: `cursor/unity-client-8bd7` off `main`. **Do not continue PR #2 / Three.js restyling.**
+Josef wants a **Unity 6 LTS + URP** client that looks like the attached stylized village reference (coral/teal roofs, tan plaster, pale cream cobble, tiered fountain, rounded trees, saturated lighting). Branch: `cursor/unity-client-8bd7` off `main`. **Do not continue PR #2 / Three.js restyling.** Server/shared/bot API stay unchanged.
 
-## License blocker (this VM)
+## License (solved on this VM)
 
-`UNITY_EMAIL` (17 chars, has `@`) and `UNITY_PASSWORD` (16 chars) **were set**. `UNITY_LICENSE` was **not**. Password was not printed.
+Unity 6000.3.30f1 Linux editor is at `/home/ubuntu/Unity/Hub/Editor/6000.3.30f1/Editor/Unity`.
 
-Unity 6.3.30f1 Linux editor **is installed** at:
+A fresh Unity ID (email + password, no 2FA) activated **Unity Personal** via `Unity.Licensing.Client --activate-all --include-personal` then `--activate-ulf`. Entitlement file: `~/.config/unity3d/Unity/licenses/UnityEntitlementLicense.xml`.
 
-`/home/ubuntu/Unity/Hub/Editor/6000.3.30f1/Editor/Unity`
-
-Activation failed:
-
-| Step | Result |
-| --- | --- |
-| `unity install 6000.3.30f1 --headless` | Error: *no headless Editor for this platform*. Use the regular Linux editor + `xvfb-run`. |
-| Editor `-username` / `-password` `-batchmode -nographics` | `https://core.cloud.unity3d.com/api/login` → **HTTP 401** `Failed to login - please check your username or password` (3 tries). Log: `/tmp/unity-login.log` (password redacted in the log as `(hidden)`). |
-| `unity auth login` | Browser OAuth URL only. `--non-interactive` → *Sign-in cancelled.* Service accounts **cannot** activate licenses. |
-| `unity license activate --personal --accept-eula` | *Sign in with unity auth login…* |
-| Editor / `unity projects create` | **exit 198** licensing failure. No import, no Play Mode, no screenshots. |
-
-Likely cause: Unity ID **2FA**, **browser-only** login, or a password the legacy Connect API rejects.
-
-**Josef needs one of:**
-
-1. `Unity_lic.ulf` (Hub → Licenses → Add Personal) as secret **`UNITY_LICENSE`**, then:
-
-   ```bash
-   unity license activate --file "$UNITY_LICENSE" --accept-eula
-   # or write the secret to a temp .ulf and pass --file
-   ```
-
-2. A Unity ID that can use email/password without 2FA, secrets attached at **agent start**.
-
-3. Run capture locally with a licensed editor:
-
-   ```bash
-   pnpm --filter @neuralis/server dev
-   bash apps/unity-client/scripts/capture-shots.sh
-   ```
-
-Check secrets (never print the password):
-
-```bash
-[ -n "$UNITY_EMAIL" ] && echo EMAIL_SET len=${#UNITY_EMAIL} || echo EMAIL_UNSET
-[ -n "$UNITY_PASSWORD" ] && echo PASS_SET len=${#UNITY_PASSWORD} || echo PASS_UNSET
-[ -n "$UNITY_LICENSE" ] && echo LICENSE_SET len=${#UNITY_LICENSE} || echo LICENSE_UNSET
-```
-
-## After a license is active
+`unity auth login` is browser/OAuth only — do not use it headless. Never print `UNITY_PASSWORD`. Editor `-nographics` still wants `com.unity.editor.headless`; capture uses `xvfb-run` + `-force-glcore` instead.
 
 ```bash
 export PATH="$HOME/.local/bin:$PATH"
-EDITOR=/home/ubuntu/Unity/Hub/Editor/6000.3.30f1/Editor/Unity
-# if ULF provided:
-# printf '%s' "$UNITY_LICENSE" > /tmp/Unity_lic.ulf
-# unity license activate --file /tmp/Unity_lic.ulf --accept-eula
-unity license status
-pnpm --filter @neuralis/server start   # or dev
+export UNITY_NON_INTERACTIVE=1
+pnpm --filter @neuralis/server start   # :8787 /ws and /api/v1/world
 bash apps/unity-client/scripts/capture-shots.sh
 ```
 
-`CaptureShots.Run` copies `ThirdParty/` → `Assets/Vendor/`, builds the village from `GET /api/v1/world`, writes:
+Shots land in `apps/unity-client/Shots/` and `/opt/cursor/artifacts/`:
 
-- `apps/unity-client/Shots/day-overview.png`
-- `apps/unity-client/Shots/closeup-fountain.png`
-- `apps/unity-client/Shots/closeup-houses.png`
-- `apps/unity-client/Shots/night.png`
+- `day-overview.png`
+- `closeup-fountain.png`
+- `closeup-houses.png`
+- `night.png`
 
-plus `/opt/cursor/artifacts/`. **Review vs the reference and iterate** (no placeholder cubes, no inverted roofs). Put residents on the plaza for the shots (already done in `CaptureShots.StageForShots`).
+## What is in this branch
 
-## What is already in this branch
+- URP 17 (`PC_RPAsset` / `PC_Renderer`): SSAO, bloom, ACES, soft shadows.
+- StylizedKit village from the live 19×19 snapshot: gabled coral/teal roofs, tan plaster, cream cobble, 2-tier fountain + cube tree, teal benches/lamps, cart, stepped gate, rounded trees, street fillers toward the south gate.
+- KayKit adventurers as residents (~1/3 storey). Input System 1.15.0 (1.12.0 failed `ReservedCFE`).
+- Iso RTS camera, day/night, HUD hidden in capture, `/ws` client. Three.js client kept.
 
-- Full URP 3D template project files (`Packages/`, `ProjectSettings/`, `Assets/Settings/` with **SSAO** on `PC_Renderer`, bloom + ACES on `SampleSceneProfile`, soft shadows).
-- Stylized village builder (gabled coral/teal roofs, cream cobbles, 3-tier fountain + cube tree, benches, lamps, cart, gate).
-- Vendor auto-wire (KayKit homes/props, Kenney `tree_blocks` / rounded pines, adventurer GLBs via glTFast).
-- Iso RTS camera, day/night, HUD, `/ws` client + WebGL `TownWebSocket.jslib`.
-- CC0 meshes in `ThirdParty/` (see CREDITS). Three.js client **kept**. Server/shared **untouched**.
+## Remaining visual gaps vs the reference
 
-## Still blocked on a license
-
-- First Editor import of `ThirdParty/` → `Assets/Vendor/`
-- Live Play Mode against the Node server
-- Screenshot loop vs the reference
-- Any mesh/material iteration those shots would force
+- Gate is a stepped-box arch with side towers, not a smooth round plaster tunnel.
+- Clouds rarely read against the procedural sky; horizon still a bit hazy.
+- Cobble is pale and low-noise, not a visible stone pattern.
+- Facades are boxes + gables + windows, denser than the first placeholders but simpler than the reference kit (dormers, stone window frames, packed 2-storey street).
+- KayKit dungeon heroes, not village NPCs; a few idle poses still look off.
+- Night cobble goes purple-gray and windows glow only weakly; lamp pools are faint.
+- Cube-tree voxels are larger/sparser than the reference splash.

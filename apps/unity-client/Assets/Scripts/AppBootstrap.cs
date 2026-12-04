@@ -52,6 +52,7 @@ namespace Neuralis
             if (_inited) return;
             _inited = true;
             if (iso == null) iso = gameObject.AddComponent<IsoRtsCamera>();
+            iso.EnsureCamera();
             if (town == null) town = gameObject.AddComponent<TownBuilder>();
             if (residents == null) residents = gameObject.AddComponent<ResidentView>();
             if (clock == null) clock = gameObject.AddComponent<DayNightController>();
@@ -68,7 +69,7 @@ namespace Neuralis
                 sun = sunGo.AddComponent<Light>();
                 sun.type = LightType.Directional;
                 sun.shadows = LightShadows.Soft;
-                sun.shadowStrength = 0.62f;
+                sun.shadowStrength = 0.78f;
                 sun.shadowBias = 0.04f;
                 sun.shadowNormalBias = 0.4f;
             }
@@ -134,10 +135,10 @@ namespace Neuralis
             var sky = new Material(skyShader);
             sky.SetFloat("_SunSize", 0.04f);
             sky.SetFloat("_SunSizeConvergence", 5f);
-            sky.SetFloat("_AtmosphereThickness", 0.85f);
-            sky.SetColor("_SkyTint", new Color(0.42f, 0.62f, 0.92f));
-            sky.SetColor("_GroundColor", new Color(0.72f, 0.66f, 0.52f));
-            sky.SetFloat("_Exposure", 1.18f);
+            sky.SetFloat("_AtmosphereThickness", 0.48f);
+            sky.SetColor("_SkyTint", new Color(0.2f, 0.42f, 0.95f));
+            sky.SetColor("_GroundColor", new Color(0.42f, 0.5f, 0.36f));
+            sky.SetFloat("_Exposure", 1.38f);
             RenderSettings.skybox = sky;
             RenderSettings.sun = GameObject.Find("Sun")?.GetComponent<Light>();
         }
@@ -156,15 +157,15 @@ namespace Neuralis
             var tone = profile.Add<Tonemapping>(true);
             tone.mode.Override(TonemappingMode.ACES);
             var color = profile.Add<ColorAdjustments>(true);
-            color.saturation.Override(22f);
-            color.contrast.Override(12f);
-            color.postExposure.Override(0.15f);
+            color.saturation.Override(26f);
+            color.contrast.Override(10f);
+            color.postExposure.Override(0.12f);
             color.colorFilter.Override(new Color(1f, 0.97f, 0.92f));
             var wb = profile.Add<WhiteBalance>(true);
-            wb.temperature.Override(8f);
-            wb.tint.Override(4f);
+            wb.temperature.Override(10f);
+            wb.tint.Override(3f);
             var vig = profile.Add<Vignette>(true);
-            vig.intensity.Override(0.12f);
+            vig.intensity.Override(0.08f);
             volume.sharedProfile = profile;
         }
     }

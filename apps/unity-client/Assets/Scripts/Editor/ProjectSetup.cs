@@ -29,10 +29,13 @@ namespace Neuralis.Editor
                 EnsureFolders();
                 var renderer = EnsureRenderer();
                 var urp = EnsureUrp(renderer);
-                GraphicsSettings.defaultRenderPipeline = urp;
-                QualitySettings.renderPipeline = urp;
-                QualitySettings.shadows = ShadowQuality.All;
-                QualitySettings.shadowResolution = ShadowResolution.VeryHigh;
+                if (urp != null)
+                {
+                    GraphicsSettings.defaultRenderPipeline = urp;
+                    QualitySettings.renderPipeline = urp;
+                }
+                QualitySettings.shadows = UnityEngine.ShadowQuality.All;
+                QualitySettings.shadowResolution = UnityEngine.ShadowResolution.VeryHigh;
                 QualitySettings.shadowDistance = 90f;
                 QualitySettings.antiAliasing = 4;
                 EnableBothInputBackends();
@@ -75,20 +78,21 @@ namespace Neuralis.Editor
 
         static UniversalRendererData EnsureRenderer()
         {
+            var existing = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(SettingsDir + "/PC_Renderer.asset")
+                           ?? AssetDatabase.LoadAssetAtPath<UniversalRendererData>(SettingsDir + "/NeuralisRenderer.asset");
+            if (existing != null) return existing;
             const string path = SettingsDir + "/NeuralisRenderer.asset";
-            var data = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(path);
-            if (data != null) return data;
-            data = ScriptableObject.CreateInstance<UniversalRendererData>();
+            var data = ScriptableObject.CreateInstance<UniversalRendererData>();
             data.name = "NeuralisRenderer";
             AssetDatabase.CreateAsset(data, path);
-            var so = new SerializedObject(data);
-            var shadows = so.FindProperty("m_ShadowTransparentReceive") ?? so.FindProperty("shadowTransparentReceive");
-            so.ApplyModifiedPropertiesWithoutUndo();
             return data;
         }
 
         static UniversalRenderPipelineAsset EnsureUrp(UniversalRendererData renderer)
         {
+            var existing = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(SettingsDir + "/PC_RPAsset.asset")
+                           ?? AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(SettingsDir + "/NeuralisURP.asset");
+            if (existing != null) return existing;
             const string path = SettingsDir + "/NeuralisURP.asset";
             var urp = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(path);
             if (urp != null) return urp;

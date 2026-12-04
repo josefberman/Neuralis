@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace Neuralis
 {
@@ -33,21 +34,39 @@ namespace Neuralis
             if (skyCamera != null && skyCamera.clearFlags == CameraClearFlags.SolidColor)
                 skyCamera.backgroundColor = sky;
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = Color.Lerp(new Color(0.12f, 0.16f, 0.28f), new Color(0.72f, 0.84f, 1f), dayFactor);
-            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(0.08f, 0.1f, 0.16f), new Color(0.92f, 0.82f, 0.64f), dayFactor);
-            RenderSettings.ambientGroundColor = Color.Lerp(new Color(0.05f, 0.07f, 0.05f), new Color(0.42f, 0.38f, 0.28f), dayFactor);
+            RenderSettings.ambientSkyColor = Color.Lerp(new Color(0.03f, 0.04f, 0.1f), new Color(0.58f, 0.74f, 1f), dayFactor);
+            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(0.04f, 0.045f, 0.08f), new Color(0.98f, 0.88f, 0.7f), dayFactor);
+            RenderSettings.ambientGroundColor = Color.Lerp(new Color(0.02f, 0.02f, 0.03f), new Color(0.5f, 0.44f, 0.34f), dayFactor);
             RenderSettings.fog = true;
-            RenderSettings.fogColor = Color.Lerp(sky, new Color(0.85f, 0.88f, 0.92f), 0.35f);
+            RenderSettings.fogColor = night
+                ? new Color(0.08f, 0.1f, 0.18f)
+                : Color.Lerp(sky, new Color(0.82f, 0.9f, 0.98f), 0.35f);
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogStartDistance = 110f;
-            RenderSettings.fogEndDistance = 260f;
+            RenderSettings.fogStartDistance = night ? 28f : 85f;
+            RenderSettings.fogEndDistance = night ? 95f : 220f;
+            var skybox = RenderSettings.skybox;
+            if (skybox != null && skybox.HasProperty("_Exposure"))
+                skybox.SetFloat("_Exposure", night ? 0.1f : 1.38f);
+            if (skybox != null && skybox.HasProperty("_AtmosphereThickness"))
+                skybox.SetFloat("_AtmosphereThickness", night ? 0.28f : 0.48f);
+            if (skybox != null && skybox.HasProperty("_SkyTint"))
+                skybox.SetColor("_SkyTint", night ? new Color(0.08f, 0.12f, 0.28f) : new Color(0.2f, 0.42f, 0.95f));
+
+            var volume = FindFirstObjectByType<Volume>();
+            if (volume != null && volume.sharedProfile != null && volume.sharedProfile.TryGet<ColorAdjustments>(out var colorAdj))
+            {
+                colorAdj.postExposure.Override(night ? -0.85f : 0.12f);
+                colorAdj.contrast.Override(night ? 18f : 12f);
+                colorAdj.saturation.Override(night ? 8f : 28f);
+            }
 
             if (sun != null)
             {
-                sun.intensity = sunIntensity.Evaluate(dayFactor);
-                sun.color = h < 8f || h > 17f ? new Color(1f, 0.72f, 0.48f) : new Color(1f, 0.94f, 0.82f);
+                sun.intensity = night ? 0.015f : Mathf.Max(1.55f, sunIntensity.Evaluate(dayFactor) * 1.25f);
+                sun.color = h < 8f || h > 17f ? new Color(1f, 0.7f, 0.45f) : new Color(1f, 0.96f, 0.86f);
+                sun.shadowStrength = night ? 0.2f : 0.82f;
                 var az = (h / 24f) * Mathf.PI * 2f - Mathf.PI * 0.5f;
-                var elev = h < 6.5f || h > 19.5f ? -4f : 18f + dayFactor * 22f;
+                var elev = h < 6.5f || h > 19.5f ? -4f : 12f + dayFactor * 16f;
                 var r = 78f;
                 sun.transform.position = new Vector3(38f + Mathf.Cos(az) * r, 12f + Mathf.Sin(elev * Mathf.Deg2Rad) * 58f, 38f + Mathf.Sin(az) * r);
                 sun.transform.LookAt(new Vector3(38f, 0f, 38f));
@@ -55,7 +74,7 @@ namespace Neuralis
 
             if (moon != null)
             {
-                moon.intensity = night ? 0.38f : 0.05f;
+                moon.intensity = night ? 0.16f : 0.04f;
                 moon.color = new Color(0.72f, 0.78f, 1f);
                 moon.transform.position = new Vector3(10f, 40f, -20f);
                 moon.transform.LookAt(new Vector3(38f, 0f, 38f));

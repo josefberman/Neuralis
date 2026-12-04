@@ -34,6 +34,15 @@ namespace Neuralis
         public string activity;
         public string insidePlaceId;
         public string kind;
+        public Vec2[] path;
+        public MemoryLine[] memory;
+    }
+
+    [Serializable]
+    public class MemoryLine
+    {
+        public float t;
+        public string text;
     }
 
     [Serializable]
@@ -118,30 +127,53 @@ namespace Neuralis
         {
             if (string.IsNullOrEmpty(json)) return null;
             json = Sanitize(json);
+            WorldSnapshot world = null;
             try
             {
                 var msg = JsonUtility.FromJson<ViewerMessage>(json);
-                if (msg != null && msg.world != null) return msg.world;
+                if (msg != null && msg.world != null && msg.world.map != null)
+                    world = msg.world;
             }
             catch
             {
                 /* try as bare snapshot */
             }
 
-            try
+            if (world == null)
             {
-                return JsonUtility.FromJson<WorldSnapshot>(json);
+                try
+                {
+                    world = JsonUtility.FromJson<WorldSnapshot>(json);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning($"SnapshotJson: {e.Message}");
+                }
             }
-            catch (Exception e)
+
+            if ((world == null || world.map == null) && json.TrimStart().StartsWith("{") && json.IndexOf("\"tick\"") >= 0)
             {
-                Debug.LogWarning($"SnapshotJson: {e.Message}");
-                return null;
+                try
+                {
+                    var wrapped = JsonUtility.FromJson<ViewerMessage>("{\"type\":\"snapshot\",\"world\":" + json + "}");
+                    if (wrapped != null && wrapped.world != null) world = wrapped.world;
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning($"SnapshotJson wrap: {e.Message}");
+                }
             }
+
+            if (world == null || world.map == null)
+                Debug.LogWarning("SnapshotJson: map missing. jsonLen=" + json.Length + " head=" + json.Substring(0, Math.Min(180, json.Length)));
+            return world != null && world.map != null ? world : null;
         }
 
         public static string Sanitize(string json)
         {
-            return json.Replace(":null", ":\"\"").Replace(": null", ":\"\"");
+            // JsonUtility rejects null for strings; leave arrays/objects as [] / {}.
+            json = System.Text.RegularExpressions.Regex.Replace(json, @":\s*null(?=\s*[,}\]])", ":\"\"");
+            return json;
         }
     }
 }
