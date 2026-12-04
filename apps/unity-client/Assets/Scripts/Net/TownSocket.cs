@@ -16,7 +16,7 @@ namespace Neuralis
     /// </summary>
     public class TownSocket : MonoBehaviour
     {
-        [SerializeField] string url = "ws://127.0.0.1:8787/ws";
+        [SerializeField] string url = OriginUrls.LocalWs;
         public event Action<WorldSnapshot> Snapshot;
         public event Action<string> Status;
         public event Action<string, ChatMessageDto> ChatMessage;

@@ -46,14 +46,10 @@ namespace Neuralis
         {
             EnsureInit();
             var savedWs = PlayerPrefs.GetString("neuralis.ws", "");
-            if (!string.IsNullOrEmpty(savedWs)) websocketUrl = savedWs;
             var savedHttp = PlayerPrefs.GetString("neuralis.http", "");
-            if (!string.IsNullOrEmpty(savedHttp))
-            {
-                httpSnapshotUrl = savedHttp.TrimEnd('/') + "/api/v1/world";
-                if (savedHttp.StartsWith("http"))
-                    websocketUrl = savedHttp.Replace("https://", "wss://").Replace("http://", "ws://").TrimEnd('/') + "/ws";
-            }
+            websocketUrl = OriginUrls.ResolveWs(savedHttp, savedWs);
+            var httpBase = OriginUrls.ResolveHttp(savedHttp);
+            httpSnapshotUrl = string.IsNullOrEmpty(httpBase) ? "/api/v1/world" : httpBase + "/api/v1/world";
             socket.Url = websocketUrl;
             socket.Status += hud.SetStatus;
             socket.Snapshot += OnSnapshot;
