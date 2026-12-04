@@ -8,6 +8,12 @@ namespace Neuralis
     {
         public string type;
         public WorldSnapshot world;
+        public ChatMessageDto message;
+        public string conversationId;
+        public string botId;
+        public bool active;
+        public string status;
+        public PublicBot bot;
     }
 
     [Serializable]
@@ -34,8 +40,41 @@ namespace Neuralis
         public string activity;
         public string insidePlaceId;
         public string kind;
+        public string title;
+        public string model;
+        public string presence;
+        public bool thinking;
+        public string thinkingStatus;
         public Vec2[] path;
         public MemoryLine[] memory;
+    }
+
+    [Serializable]
+    public class PublicBot
+    {
+        public string id;
+        public string name;
+        public string title;
+        public string color;
+        public string model;
+        public string homePlaceId;
+        public string presence;
+        public bool thinking;
+        public string thinkingStatus;
+        public bool hasBrain;
+    }
+
+    [Serializable]
+    public class ChatMessageDto
+    {
+        public string id;
+        public string conversationId;
+        public string senderId;
+        public string senderKind;
+        public string senderName;
+        public string text;
+        public string[] images;
+        public long createdAt;
     }
 
     [Serializable]

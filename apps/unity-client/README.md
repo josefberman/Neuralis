@@ -28,7 +28,7 @@ Unity 6 LTS (`6000.3.30f1`) + URP (SSAO, bloom / ACES, soft shadows). CC0 meshes
 
 3. Play `Assets/Scenes/Village.unity`. Controls: **WASD** pan, scroll zoom, **Q/E** 90° rotate, **R** reset.
 
-Default websocket: `ws://127.0.0.1:8787/ws`. Change it on `AppBootstrap`.
+Default websocket: `ws://127.0.0.1:8787/ws`. Change it on `AppBootstrap`, or paste the HTTP URL and owner token in the in-game **Settings** panel (stored in PlayerPrefs). Click a bot (or the left roster) to open village chat. Docs: [`docs/CONNECTING_GROK_BOTS.md`](../../docs/CONNECTING_GROK_BOTS.md).
 
 ## Build / capture
 
@@ -39,6 +39,11 @@ bash apps/unity-client/scripts/capture-shots.sh
 ```
 
 WebGL: `TownSocket` uses `System.Net.WebSockets` in the Editor/standalone and `Assets/Plugins/WebGL/TownWebSocket.jslib` in WebGL builds.
+
+```bash
+bash apps/unity-client/scripts/build-player.sh   # WebGL → apps/server/public/ (gitignored)
+bash scripts/start.sh                            # Node serves that build at http://localhost:8787/
+```
 
 ## Layout
 

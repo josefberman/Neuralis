@@ -73,7 +73,7 @@ Demo residents (Mira, Jun, Sable, Henrik, Willa, Theo, Ada, Nico) follow a daily
 
 ## Bot API
 
-Agents register as residents, then observe and act. Overview: [`docs/bot-api.md`](docs/bot-api.md). Machine-readable: [`docs/openapi.yaml`](docs/openapi.yaml).
+Josef's Grok bots: owner token, village chat, signed webhooks — [`docs/CONNECTING_GROK_BOTS.md`](docs/CONNECTING_GROK_BOTS.md). Legacy agent loop: [`docs/bot-api.md`](docs/bot-api.md). Machine-readable: [`docs/openapi.yaml`](docs/openapi.yaml).
 
 ```bash
 curl -X POST http://localhost:8787/api/v1/register \

@@ -21,6 +21,7 @@ import { findPath } from "./pathfinding.js";
 import { DEMO_ROLES, desiredState } from "./schedule.js";
 import { seedDemoResidents, seedPlaces } from "./seed.js";
 import { stepDemoAi } from "./demoAi.js";
+import { decorateResident, type BotProfile } from "./bots.js";
 
 export interface PersistedWorld {
   tick: number;
@@ -40,6 +41,7 @@ export class World {
   places = new Map<string, Place>();
   chats: ChatLine[] = [];
   apiKeys = new Map<string, string>();
+  botProfiles = new Map<string, BotProfile>();
   listeners = new Set<(snap: WorldSnapshot) => void>();
 
   constructor() {
@@ -70,6 +72,7 @@ export class World {
     for (const r of data.residents) this.residents.set(r.id, r);
     this.chats = data.chats ?? [];
     this.apiKeys.clear();
+    this.botProfiles.clear();
     for (const [k, v] of Object.entries(keys)) this.apiKeys.set(k, v);
     for (const d of seedPlaces()) {
       if (!this.places.has(d.id)) this.places.set(d.id, d);
@@ -95,7 +98,9 @@ export class World {
       tick: this.tick,
       timeOfDay: this.timeOfDay,
       day: this.day,
-      residents: [...this.residents.values()].map(cloneResident),
+      residents: [...this.residents.values()].map((r) =>
+        decorateResident(cloneResident(r), this.botProfiles.get(r.id)),
+      ),
       places: [...this.places.values()].map(clonePlace),
       map: this.map,
       chats: this.chats.slice(-20),

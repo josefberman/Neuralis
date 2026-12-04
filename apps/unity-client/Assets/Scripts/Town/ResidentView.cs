@@ -54,6 +54,7 @@ namespace Neuralis
                     actor.go.transform.position = dest;
                     actor.go.transform.rotation = wantRot;
                 }
+                if (r.thinking) actor.SetSpeech(string.IsNullOrEmpty(r.thinkingStatus) ? "…" : TruncateStatus(r.thinkingStatus));
                 if (actor.animator != null)
                 {
                     var walking = r.activity == "walking";
@@ -78,6 +79,56 @@ namespace Neuralis
         {
             if (!_actors.TryGetValue(residentId, out var actor)) return;
             actor.SetSpeech(text);
+        }
+
+        public bool TryPick(Ray ray, out string id)
+        {
+            id = null;
+            if (!Physics.Raycast(ray, out var hit, 400f)) return false;
+            var t = hit.collider != null ? hit.collider.transform : null;
+            while (t != null)
+            {
+                foreach (var kv in _actors)
+                {
+                    if (kv.Value.go == t.gameObject)
+                    {
+                        id = kv.Key;
+                        return true;
+                    }
+                }
+                t = t.parent;
+            }
+            return false;
+        }
+
+        public Vector3 WorldPosition(string id)
+        {
+            return _actors.TryGetValue(id, out var a) && a.go != null ? a.go.transform.position : Vector3.zero;
+        }
+
+        public void SetSelected(string id)
+        {
+            foreach (var kv in _actors) kv.Value.SetRing(kv.Key == id);
+        }
+
+        public void SetThinking(string id, bool on, string status)
+        {
+            if (!_actors.TryGetValue(id, out var actor)) return;
+            actor.thinking = on;
+            if (on) actor.SetSpeech(string.IsNullOrEmpty(status) ? "…" : TruncateStatus(status));
+        }
+
+        public void FadeOut(string id)
+        {
+            if (!_actors.TryGetValue(id, out var actor) || actor.go == null) return;
+            actor.fading = true;
+            actor.fadeT = 0f;
+        }
+
+        static string TruncateStatus(string s)
+        {
+            s = s.Replace("\n", " ");
+            return s.Length <= 48 ? s : s.Substring(0, 47) + "…";
         }
 
         public void SampleNow(float seconds)
@@ -112,7 +163,7 @@ namespace Neuralis
 
         ResidentActor Spawn(Resident r)
         {
-            var prefab = PickPrefab(r.id);
+            var prefab = PickPrefab(r);
             GameObject go;
             AnimationClip poseClip = null;
             if (prefab != null)
@@ -139,13 +190,31 @@ namespace Neuralis
             }
 
             go.name = r.name;
-            return new ResidentActor
+            EnsureCollider(go);
+            var actor = new ResidentActor
             {
                 go = go,
                 animator = go.GetComponentInChildren<Animator>(),
                 clip = poseClip,
                 walking = r.activity == "walking",
             };
+            actor.EnsureRing();
+            return actor;
+        }
+
+        static void EnsureCollider(GameObject go)
+        {
+            if (go.GetComponent<CapsuleCollider>() != null) return;
+            var rs = go.GetComponentsInChildren<Renderer>();
+            if (rs.Length == 0) return;
+            var b = rs[0].bounds;
+            for (var i = 1; i < rs.Length; i++) b.Encapsulate(rs[i].bounds);
+            var col = go.AddComponent<CapsuleCollider>();
+            col.center = go.transform.InverseTransformPoint(b.center);
+            var scaleY = Mathf.Max(0.01f, go.transform.lossyScale.y);
+            var scaleX = Mathf.Max(0.01f, go.transform.lossyScale.x);
+            col.height = Mathf.Max(0.8f, b.size.y / scaleY);
+            col.radius = Mathf.Clamp(Mathf.Max(b.extents.x, b.extents.z) / scaleX, 0.18f, 0.55f);
         }
 
         static void FitGrounded(GameObject go, float targetHeight)
@@ -373,12 +442,20 @@ namespace Neuralis
             anim.Play(0, 0, 0.2f);
         }
 
-        int _spawn;
-
-        GameObject PickPrefab(string id)
+        GameObject PickPrefab(Resident r)
         {
             if (characterPrefabs == null || characterPrefabs.Length == 0) return null;
-            var i = _spawn++ % characterPrefabs.Length;
+            if (!string.IsNullOrEmpty(r.model))
+            {
+                foreach (var p in characterPrefabs)
+                {
+                    if (p != null && p.name.IndexOf(r.model, System.StringComparison.OrdinalIgnoreCase) >= 0)
+                        return p;
+                }
+                var extra = VendorLoader.Model(r.model + ".glb") ?? VendorLoader.Model(r.model);
+                if (extra != null) return extra;
+            }
+            var i = Mathf.Abs((r.id ?? r.name ?? "").GetHashCode()) % characterPrefabs.Length;
             return characterPrefabs[i];
         }
 
@@ -388,8 +465,39 @@ namespace Neuralis
             public Animator animator;
             public AnimationClip clip;
             public bool walking;
+            public bool thinking;
+            public bool fading;
+            public float fadeT;
             GameObject _speech;
+            GameObject _ring;
             float _until;
+            Vector3 _baseScale;
+
+            public void EnsureRing()
+            {
+                if (_ring != null || go == null) return;
+                _baseScale = go.transform.localScale;
+                _ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                _ring.name = "SelectRing";
+                _ring.transform.SetParent(go.transform, false);
+                _ring.transform.localPosition = new Vector3(0f, 0.04f, 0f);
+                _ring.transform.localScale = new Vector3(1.15f, 0.025f, 1.15f);
+                var col = _ring.GetComponent<Collider>();
+                if (col != null) col.enabled = false;
+                var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
+                var mat = new Material(sh);
+                var coral = new Color(0.86f, 0.42f, 0.48f, 0.95f);
+                mat.color = coral;
+                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", coral);
+                _ring.GetComponent<Renderer>().sharedMaterial = mat;
+                _ring.SetActive(false);
+            }
+
+            public void SetRing(bool on)
+            {
+                EnsureRing();
+                if (_ring != null) _ring.SetActive(on);
+            }
 
             public void SetSpeech(string text)
             {
@@ -402,22 +510,44 @@ namespace Neuralis
                     tm.fontSize = 28;
                     tm.characterSize = 0.1f;
                     tm.anchor = TextAnchor.LowerCenter;
-                    tm.color = new Color(0.2f, 0.18f, 0.28f);
+                    tm.alignment = TextAlignment.Center;
+                    tm.color = new Color(0.22f, 0.16f, 0.12f);
                 }
                 _speech.GetComponent<TextMesh>().text = text;
                 _speech.SetActive(true);
-                _until = Time.unscaledTime + 4.5f;
+                _until = Time.unscaledTime + (thinking ? 12f : 4.5f);
             }
 
             public void Tick()
             {
-                if (_speech != null && Time.unscaledTime > _until) _speech.SetActive(false);
+                if (_speech != null && !thinking && Time.unscaledTime > _until) _speech.SetActive(false);
+                if (fading && go != null)
+                {
+                    fadeT += Time.deltaTime * 1.4f;
+                    var k = Mathf.Clamp01(1f - fadeT);
+                    go.transform.localScale = _baseScale * k;
+                    if (fadeT >= 1f) go.SetActive(false);
+                }
             }
         }
 
         void Update()
         {
-            foreach (var a in _actors.Values) a.Tick();
+            var drop = new List<string>();
+            foreach (var kv in _actors)
+            {
+                kv.Value.Tick();
+                if (kv.Value.fading && kv.Value.fadeT >= 1f) drop.Add(kv.Key);
+            }
+            foreach (var id in drop)
+            {
+                if (_actors.TryGetValue(id, out var a) && a.go != null)
+                {
+                    if (Application.isPlaying) Destroy(a.go);
+                    else DestroyImmediate(a.go);
+                }
+                _actors.Remove(id);
+            }
         }
     }
 }

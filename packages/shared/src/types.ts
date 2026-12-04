@@ -14,6 +14,10 @@ export type Terrain = "grass" | "road" | "plaza" | "water";
 
 export type ResidentKind = "demo" | "agent";
 
+export type Presence = "online" | "idle" | "offline";
+
+export type BotModel = "Mage" | "Barbarian" | "Rogue" | "Knight";
+
 export interface Vec2 {
   x: number;
   y: number;
@@ -36,6 +40,12 @@ export interface Resident {
   path: Vec2[];
   memory: MemoryEntry[];
   kind: ResidentKind;
+  title?: string;
+  model?: string;
+  presence?: Presence;
+  thinking?: boolean;
+  thinkingStatus?: string;
+  lastSeenAt?: number;
 }
 
 export interface Place {
