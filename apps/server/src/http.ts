@@ -707,7 +707,7 @@ function serveWeb(
   reply: { type: (t: string) => unknown; send: (b: unknown) => unknown },
 ): boolean {
   const clean = decodeURIComponent(urlPath.split("?")[0] ?? "/");
-  let rel = clean === "/" ? "index.html" : clean.replace(/^\/+/, "");
+  const rel = clean === "/" ? "index.html" : clean.replace(/^\/+/, "");
   let abs = normalize(join(root, rel));
   if (!abs.startsWith(normalize(root))) return false;
   if (!existsSync(abs) || statSync(abs).isDirectory()) {
