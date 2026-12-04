@@ -28,6 +28,8 @@ namespace Neuralis
         public TownBuilder Town => town;
         public DayNightController Clock => clock;
         public VillageUi VillageUi => villageUi;
+        public TownHud Hud => hud;
+        public ResidentView Residents => residents;
         public string HttpSnapshotUrl => httpSnapshotUrl;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -147,6 +149,7 @@ namespace Neuralis
         public void ApplyOffline(WorldSnapshot world)
         {
             OnSnapshot(world);
+            hud?.SetStatus("Live");
         }
 
         void ApplySky()

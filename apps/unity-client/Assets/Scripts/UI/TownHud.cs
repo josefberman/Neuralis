@@ -51,7 +51,7 @@ namespace Neuralis
 
         public void SetStatus(string s)
         {
-            if (_status != null) _status.text = s.ToUpperInvariant();
+            if (_status != null) _status.text = string.IsNullOrEmpty(s) ? "Live" : s;
         }
 
         public void Apply(WorldSnapshot world, string phase)

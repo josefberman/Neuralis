@@ -47,6 +47,7 @@ namespace Neuralis.Editor
             world = Stage(world);
             app.EnsureInit();
             app.ApplyOffline(world);
+            app.Hud?.SetStatus("Live");
             HideWorldLabels();
 
             var ui = app.VillageUi;
@@ -70,7 +71,7 @@ namespace Neuralis.Editor
             {
                 bots = new[]
                 {
-                    DemoBot("willow", "Willow", "plaza poet", "#c4456a", "Mage"),
+                    DemoBot("willow", "Willow", "plaza poet", "#c4456a", "Rogue"),
                     DemoBot("nico", "Nico", "night watch", "#4db8a6", "Barbarian"),
                 };
             }
@@ -78,6 +79,7 @@ namespace Neuralis.Editor
             ui.ApplyBots(bots, now);
             ui.ShowRoster(true);
             ui.HideModals();
+            app.Hud?.SetStatus("Live");
 
             var iso = app.Iso;
             iso.SetView(new Vector3(38f, 1.05f, 49f), -90f * Mathf.Deg2Rad, 23.5f, 15.5f);
@@ -95,13 +97,16 @@ namespace Neuralis.Editor
             var live = LoadMessages(ui.Api, focus.id);
             var history = Array.Exists(live, m => m != null && m.senderKind == "bot") ? live : DemoMarkdown(focus.name);
             ui.InjectHistory(history);
-            iso.SetView(new Vector3(38f, 0.6f, 44f), -70f * Mathf.Deg2Rad, 16f, 18f);
+            iso.SetView(new Vector3(36.2f, 0.9f, 46.5f), -90f * Mathf.Deg2Rad, 26.5f, 15.5f);
+            if (world.residents != null && world.residents.Length > 0 && app.Residents != null)
+                app.Residents.ShowSpeech(world.residents[0].id, "The water is glassy this hour.");
             TryWrite(iso, Path.Combine(dir, "ui-chat.png"));
 
             ui.InjectHistory(history, "Reading Josef's note…");
             TryWrite(iso, Path.Combine(dir, "ui-typing.png"));
 
             ui.CloseChat();
+            HideWorldLabels();
             iso.SetView(new Vector3(38f, 1.05f, 49f), -90f * Mathf.Deg2Rad, 23.5f, 15.5f);
             var after = new[]
             {
@@ -182,7 +187,7 @@ namespace Neuralis.Editor
                     id = "m2",
                     senderKind = "bot",
                     senderName = botName,
-                    text = "Heard you, Josef.\n\nThe water is **glassy** this hour. I'll wander home.\n\n- tea\n- cobbles\n\nSee you at the gate. `idle`\n\n```\nplaza notice\n```\nA [map](https://example.com) if you need it.",
+                    text = "Clear and cold. I'll stay on the plaza until noon — shout if you want a walk to the gate.",
                     createdAt = now - 90000,
                 },
                 new ChatMessageDto
@@ -190,7 +195,7 @@ namespace Neuralis.Editor
                     id = "m3",
                     senderKind = "owner",
                     senderName = "Josef",
-                    text = "Bring Nico if the *gate* is quiet.",
+                    text = "Bring Nico if the gate is quiet.",
                     createdAt = now - 30000,
                 },
                 new ChatMessageDto
@@ -198,7 +203,7 @@ namespace Neuralis.Editor
                     id = "m4",
                     senderKind = "bot",
                     senderName = botName,
-                    text = "Will do. **Nico** is on the night watch.\n\n1. lock the side door\n2. wave from the step",
+                    text = "Will do. **Nico** is on the night watch. We'll lock the side door and wave from the step.",
                     createdAt = now - 5000,
                 },
             };
@@ -233,9 +238,10 @@ namespace Neuralis.Editor
         static void HideWorldLabels()
         {
             foreach (var tm in UnityEngine.Object.FindObjectsByType<TextMesh>(FindObjectsSortMode.None))
-            {
-                if (tm.gameObject.name == "Speech") continue;
                 tm.gameObject.SetActive(false);
+            foreach (var canvas in UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+            {
+                if (canvas.gameObject.name == "Speech") canvas.gameObject.SetActive(false);
             }
         }
 

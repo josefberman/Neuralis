@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UI;
 #if UNITY_EDITOR
 using UnityEditor;
 #endif
@@ -16,9 +17,11 @@ namespace Neuralis
         readonly Dictionary<string, ResidentActor> _actors = new();
         Transform _root;
         bool _wired;
+        Camera _billboardCam;
 
         public void Sync(WorldSnapshot world, Camera cam)
         {
+            if (cam != null) _billboardCam = cam;
             if (world?.residents == null) return;
             WirePrefabs();
             if (_root == null) _root = new GameObject("Residents").transform;
@@ -68,6 +71,7 @@ namespace Neuralis
             foreach (var kv in _actors)
             {
                 if (seen.Contains(kv.Key)) continue;
+                kv.Value.DestroySpeech();
                 if (Application.isPlaying) Destroy(kv.Value.go);
                 else DestroyImmediate(kv.Value.go);
                 drop.Add(kv.Key);
@@ -144,6 +148,7 @@ namespace Neuralis
                     a.clip.SampleAnimation(a.go, t);
                 }
                 GroundFeet(a.go);
+                a.Tick(_billboardCam != null ? _billboardCam : Camera.main);
             }
         }
 
@@ -503,31 +508,111 @@ namespace Neuralis
             {
                 if (_speech == null)
                 {
-                    _speech = new GameObject("Speech");
-                    _speech.transform.SetParent(go.transform, false);
-                    _speech.transform.localPosition = new Vector3(0f, 2.2f, 0f);
-                    var tm = _speech.AddComponent<TextMesh>();
-                    tm.fontSize = 28;
-                    tm.characterSize = 0.1f;
-                    tm.anchor = TextAnchor.LowerCenter;
-                    tm.alignment = TextAlignment.Center;
-                    tm.color = new Color(0.22f, 0.16f, 0.12f);
+                    _speech = new GameObject("Speech", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+                    var canvas = _speech.GetComponent<Canvas>();
+                    canvas.renderMode = RenderMode.WorldSpace;
+                    canvas.overrideSorting = true;
+                    canvas.sortingOrder = 80;
+                    var rt = _speech.GetComponent<RectTransform>();
+                    rt.sizeDelta = new Vector2(210f, 72f);
+                    rt.localScale = Vector3.one * 0.01f;
+                    var ray = _speech.GetComponent<GraphicRaycaster>();
+                    if (ray != null) ray.enabled = false;
+                    var group = _speech.AddComponent<CanvasGroup>();
+                    group.blocksRaycasts = false;
+                    var img = _speech.AddComponent<Image>();
+                    img.sprite = VillageChrome.Round(true);
+                    img.type = Image.Type.Sliced;
+                    img.color = new Color(1f, 0.98f, 0.94f, 0.96f);
+                    img.raycastTarget = false;
+                    var labelGo = new GameObject("Line", typeof(RectTransform), typeof(Text));
+                    labelGo.transform.SetParent(_speech.transform, false);
+                    var lrt = labelGo.GetComponent<RectTransform>();
+                    lrt.anchorMin = Vector2.zero;
+                    lrt.anchorMax = Vector2.one;
+                    lrt.offsetMin = new Vector2(12f, 8f);
+                    lrt.offsetMax = new Vector2(-12f, -8f);
+                    var label = labelGo.GetComponent<Text>();
+                    label.font = VillageChrome.Font();
+                    label.fontSize = 22;
+                    label.color = new Color(0.22f, 0.16f, 0.12f);
+                    label.alignment = TextAnchor.MiddleCenter;
+                    label.horizontalOverflow = HorizontalWrapMode.Wrap;
+                    label.verticalOverflow = VerticalWrapMode.Truncate;
+                    label.raycastTarget = false;
                 }
-                _speech.GetComponent<TextMesh>().text = text;
+                var body = _speech.GetComponentInChildren<Text>();
+                if (body != null) body.text = TwoLine(text);
+                var cg = _speech.GetComponent<CanvasGroup>();
+                if (cg != null) cg.alpha = 1f;
                 _speech.SetActive(true);
                 _until = Time.unscaledTime + (thinking ? 12f : 4.5f);
+                PlaceSpeech(null);
             }
 
-            public void Tick()
+            public void Tick(Camera cam)
             {
-                if (_speech != null && !thinking && Time.unscaledTime > _until) _speech.SetActive(false);
+                PlaceSpeech(cam);
+                if (_speech != null && _speech.activeSelf && !thinking && Time.unscaledTime > _until)
+                {
+                    var cg = _speech.GetComponent<CanvasGroup>();
+                    if (cg != null)
+                    {
+                        cg.alpha = Mathf.MoveTowards(cg.alpha, 0f, Time.unscaledDeltaTime * 1.6f);
+                        if (cg.alpha <= 0.02f) _speech.SetActive(false);
+                    }
+                    else _speech.SetActive(false);
+                }
                 if (fading && go != null)
                 {
                     fadeT += Time.deltaTime * 1.4f;
                     var k = Mathf.Clamp01(1f - fadeT);
                     go.transform.localScale = _baseScale * k;
-                    if (fadeT >= 1f) go.SetActive(false);
+                    if (fadeT >= 1f)
+                    {
+                        go.SetActive(false);
+                        DestroySpeech();
+                    }
                 }
+            }
+
+            public void DestroySpeech()
+            {
+                if (_speech == null) return;
+                if (Application.isPlaying) Object.Destroy(_speech);
+                else Object.DestroyImmediate(_speech);
+                _speech = null;
+            }
+
+            void PlaceSpeech(Camera cam)
+            {
+                if (_speech == null || go == null || !_speech.activeSelf) return;
+                var head = go.transform.position + Vector3.up * 2.15f;
+                if (cam != null)
+                {
+                    var toCam = cam.transform.position - head;
+                    if (toCam.sqrMagnitude > 0.01f)
+                    {
+                        head += toCam.normalized * 0.45f;
+                        _speech.transform.rotation = Quaternion.LookRotation(head - cam.transform.position, Vector3.up);
+                    }
+                }
+                _speech.transform.position = head;
+            }
+
+            static string TwoLine(string text)
+            {
+                if (string.IsNullOrEmpty(text)) return "";
+                text = text.Replace("\r", "").Trim();
+                var parts = text.Split('\n');
+                string Clip(string s)
+                {
+                    s = s.Trim();
+                    return s.Length <= 42 ? s : s.Substring(0, 40) + "…";
+                }
+                var a = Clip(parts[0]);
+                if (parts.Length == 1) return a;
+                return a + "\n" + Clip(parts[1]);
             }
         }
 
@@ -536,13 +621,14 @@ namespace Neuralis
             var drop = new List<string>();
             foreach (var kv in _actors)
             {
-                kv.Value.Tick();
+                kv.Value.Tick(_billboardCam != null ? _billboardCam : Camera.main);
                 if (kv.Value.fading && kv.Value.fadeT >= 1f) drop.Add(kv.Key);
             }
             foreach (var id in drop)
             {
                 if (_actors.TryGetValue(id, out var a) && a.go != null)
                 {
+                    a.DestroySpeech();
                     if (Application.isPlaying) Destroy(a.go);
                     else DestroyImmediate(a.go);
                 }

@@ -8,7 +8,7 @@ namespace Neuralis
 {
     public class VillageUi : MonoBehaviour
     {
-        static readonly string[] Models = { "Mage", "Barbarian", "Rogue", "Knight" };
+        static readonly string[] Models = { "Knight", "Barbarian", "Rogue", "Rogue_Hooded" };
         static readonly string[] Accents = { "#c4456a", "#4db8a6", "#c85e52", "#4a6280", "#2ebfb0", "#dc7a90" };
 
         public OwnerApi Api = OwnerApi.FromPrefs();
@@ -38,6 +38,7 @@ namespace Neuralis
         RectTransform _rosterList;
         RectTransform _historyRt;
         ScrollRect _historyScroll;
+        GameObject _historyPad;
         InputField _composer;
         Text _chatName;
         Text _chatTitle;
@@ -173,7 +174,11 @@ namespace Neuralis
             RebuildRoster();
             Residents?.SetSelected(bot.id);
             var pos = Residents != null ? Residents.WorldPosition(bot.id) : Vector3.zero;
-            if (pos.sqrMagnitude > 0.01f) Iso?.EaseTo(pos, 18f);
+            if (pos.sqrMagnitude > 0.01f)
+            {
+                var look = pos + new Vector3(2.8f, 0.7f, 0f);
+                Iso?.EaseTo(look, 30f);
+            }
             if (loadHistory) _ = LoadHistory();
         }
 
@@ -529,6 +534,11 @@ namespace Neuralis
             vlg.childControlWidth = true;
             vlg.childAlignment = TextAnchor.LowerCenter;
             content.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            _historyPad = new GameObject("TopPad", typeof(RectTransform), typeof(LayoutElement));
+            _historyPad.transform.SetParent(content.transform, false);
+            var padLe = _historyPad.GetComponent<LayoutElement>();
+            padLe.minHeight = 8;
+            padLe.flexibleHeight = 0;
             _historyScroll = histGo.GetComponent<ScrollRect>();
             _historyScroll.content = _historyRt;
             _historyScroll.horizontal = false;
@@ -725,6 +735,7 @@ namespace Neuralis
             }
             _bubbles.Clear();
             if (_historyRt == null) return;
+            if (_historyPad != null) _historyPad.transform.SetAsFirstSibling();
             foreach (var msg in _history)
             {
                 var mine = msg.senderKind == "owner";
@@ -735,6 +746,7 @@ namespace Neuralis
                 h.childForceExpandHeight = true;
                 h.childControlWidth = true;
                 h.childControlHeight = true;
+                h.childAlignment = TextAnchor.UpperCenter;
                 h.padding = new RectOffset(4, 4, 0, 0);
                 h.spacing = 8;
                 var rowLe = row.GetComponent<LayoutElement>();
@@ -752,6 +764,17 @@ namespace Neuralis
                 }
 
                 if (mine) Spacer();
+                else
+                {
+                    var col = TownCoords.ParseHex(_selected?.color ?? "#c4456a", VillageChrome.Coral);
+                    var dot = VillageChrome.Dot(row.transform, col, 14);
+                    var dle = dot.gameObject.AddComponent<LayoutElement>();
+                    dle.minWidth = 14;
+                    dle.minHeight = 14;
+                    dle.preferredWidth = 14;
+                    dle.preferredHeight = 14;
+                    dle.flexibleWidth = 0;
+                }
                 var bg = mine ? VillageChrome.JosefBubble : VillageChrome.Cream;
                 var fg = mine ? Color.white : VillageChrome.Ink;
                 var panel = VillageChrome.Panel(row.transform, "Bubble", bg);
@@ -793,6 +816,24 @@ namespace Neuralis
                 _bubbles.Add(row.gameObject);
             }
 
+            Canvas.ForceUpdateCanvases();
+            if (_historyPad != null && _historyScroll != null && _historyScroll.viewport != null)
+            {
+                var used = 0f;
+                foreach (Transform c in _historyRt)
+                {
+                    if (c.gameObject == _historyPad) continue;
+                    var le = c.GetComponent<LayoutElement>();
+                    used += (le != null ? Mathf.Max(le.minHeight, le.preferredHeight) : 48f) + 8f;
+                }
+                var viewH = _historyScroll.viewport.rect.height;
+                if (viewH < 8f) viewH = 420f;
+                var padLe = _historyPad.GetComponent<LayoutElement>();
+                padLe.minHeight = Mathf.Max(4f, viewH - used - 24f);
+                padLe.preferredHeight = padLe.minHeight;
+                padLe.flexibleHeight = 0;
+                _historyPad.transform.SetAsFirstSibling();
+            }
             Canvas.ForceUpdateCanvases();
             if (_historyScroll != null) _historyScroll.verticalNormalizedPosition = 0f;
         }
