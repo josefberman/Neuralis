@@ -1,0 +1,247 @@
+:root {
+  --ink: #e8eddf;
+  --muted: #b7c0ae;
+  --panel: rgba(18, 24, 16, 0.82);
+  --line: #c9a227;
+  --shadow: rgba(0, 0, 0, 0.45);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #0d120c;
+  color: var(--ink);
+  font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+}
+
+#view {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+#topbar {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  right: 210px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  pointer-events: none;
+}
+
+.brand {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  background: var(--panel);
+  border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  padding: 8px 12px;
+  box-shadow: 0 8px 24px var(--shadow);
+}
+
+.mark {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  background: #2a351c;
+  color: var(--line);
+  font-family: Rajdhani, sans-serif;
+  font-weight: 700;
+  font-size: 20px;
+}
+
+.brand h1 {
+  margin: 0;
+  font-family: Rajdhani, sans-serif;
+  font-size: 22px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  line-height: 1;
+}
+
+.brand p {
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.clock,
+.phase {
+  background: var(--panel);
+  border: 1px solid #3a4630;
+  padding: 8px 12px;
+  font-family: Rajdhani, sans-serif;
+  font-size: 20px;
+  letter-spacing: 0.08em;
+}
+
+.phase {
+  color: #f0d78c;
+}
+
+.panel {
+  position: absolute;
+  top: 208px;
+  right: 16px;
+  width: 280px;
+  max-height: calc(100% - 250px);
+  overflow: auto;
+  background: var(--panel);
+  border: 1px solid color-mix(in srgb, var(--line) 50%, #2a351c);
+  padding: 16px 16px 18px;
+  box-shadow: 0 16px 40px var(--shadow);
+  z-index: 2;
+}
+
+.panel.hidden {
+  display: none;
+}
+
+#close-inspector {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+#inspector-body h2 {
+  margin: 0 20px 4px 0;
+  font-family: Rajdhani, sans-serif;
+  font-size: 24px;
+  letter-spacing: 0.04em;
+}
+
+.kicker {
+  color: var(--line);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+
+.swatch {
+  width: 14px;
+  height: 14px;
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 6px;
+  border: 1px solid #111;
+}
+
+.meta,
+.log {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.log {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+}
+
+.log li {
+  border-top: 1px solid #2c3526;
+  padding: 6px 0;
+  color: var(--ink);
+}
+
+#minimap {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  width: 180px;
+  height: 180px;
+  border: 1px solid #c9a227;
+  background: #1a2216;
+  box-shadow: 0 8px 24px var(--shadow);
+  cursor: pointer;
+  z-index: 3;
+}
+
+#ticker {
+  position: absolute;
+  left: 16px;
+  right: 210px;
+  bottom: 42px;
+  min-height: 28px;
+  pointer-events: none;
+  font-size: 13px;
+  color: #f4e4b3;
+  text-shadow: 0 1px 2px #000;
+}
+
+#help,
+#status {
+  position: absolute;
+  left: 16px;
+  bottom: 12px;
+  font-size: 12px;
+  color: #d5ddc8;
+  text-shadow: 0 1px 2px #000;
+  pointer-events: none;
+}
+
+#status {
+  left: auto;
+  right: 210px;
+  bottom: 12px;
+}
+
+.name-tag {
+  font-family: Rajdhani, sans-serif;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: #f3f6ea;
+  text-shadow: 0 1px 2px #000, 0 0 8px #000;
+  white-space: nowrap;
+  transform: translate(-50%, -120%);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.speech {
+  background: rgba(18, 24, 16, 0.88);
+  border: 1px solid #c9a227;
+  color: #f4e4b3;
+  font-size: 12px;
+  padding: 4px 8px;
+  max-width: 180px;
+  transform: translate(-50%, -160%);
+}
+
+.occupant {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 6px 0;
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}

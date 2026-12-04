@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Neuralis</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500&family=Rajdhani:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="view"></canvas>
+      <div id="labels"></div>
+      <header id="topbar">
+        <div class="brand">
+          <span class="mark">N</span>
+          <div>
+            <h1>Neuralis</h1>
+            <p>Town feed</p>
+          </div>
+        </div>
+        <div id="clock" class="clock">Day 1 · 07:00</div>
+        <div id="phase" class="phase">Morning</div>
+      </header>
+      <aside id="inspector" class="panel hidden">
+        <button id="close-inspector" type="button" aria-label="Close">×</button>
+        <div id="inspector-body"></div>
+      </aside>
+      <canvas id="minimap" width="180" height="180"></canvas>
+      <footer id="ticker"></footer>
+      <div id="help">
+        WASD / drag pan · scroll zoom · Q E rotate · R reset · click a resident or building
+      </div>
+      <div id="status">Connecting to town…</div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
