@@ -9,3 +9,13 @@ coverage
 .vite
 *.sqlite
 *.db
+neuralis-shots/
+
+# Unity (generated; sources live under apps/unity-client)
+apps/unity-client/[Ll]ibrary/
+apps/unity-client/[Tt]emp/
+apps/unity-client/[Oo]bj/
+apps/unity-client/[Bb]uild/
+apps/unity-client/[Bb]uilds/
+apps/unity-client/[Ll]ogs/
+apps/unity-client/[Uu]ser[Ss]ettings/
