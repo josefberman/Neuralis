@@ -69,6 +69,11 @@ export function isNight(timeOfDay: number): boolean {
   return hour < 6 || hour >= 20;
 }
 
+export function phaseOf(timeOfDay: number): string {
+  const { hour, minute } = clockFromMinutes(timeOfDay);
+  return phaseName(hour + minute / 60);
+}
+
 function phaseName(h: number): string {
   if (h < 5) return "Night";
   if (h < 7) return "Dawn";

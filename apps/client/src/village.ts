@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { MAP_HEIGHT, MAP_WIDTH, TILE_SIZE, occupiedTiles, terrainAt, type Place, type TownMap } from "@neuralis/shared";
 import { faceRoad, villageHouse } from "./buildings.js";
-import { hash, merlons, mesh, pot } from "./kit.js";
+import { barrelGeo, hash, merlons, mesh, pot, rbox } from "./kit.js";
 import { P, lamb } from "./palette.js";
 
 export function decorateVillage(map: TownMap, places: Place[]): THREE.Group {
@@ -107,7 +107,7 @@ function townWalls(map: TownMap): THREE.Group {
   ] as const) {
     const x = (tx + 0.5) * TILE_SIZE;
     const z = (ty + 0.5) * TILE_SIZE;
-    const tower = mesh(new THREE.BoxGeometry(2.55, 6.2, 2.55), peach);
+    const tower = mesh(rbox(2.55, 6.2, 2.55, 0.14), peach);
     tower.position.set(x, 3.1, z);
     g.add(tower);
     const band = mesh(new THREE.BoxGeometry(2.75, 0.2, 2.75), lamb(P.cream));
@@ -130,16 +130,16 @@ function gateAt(x: number, z: number, ry: number): THREE.Group {
   g.rotation.y = ry;
   const wall = lamb(P.tan);
   const peach = lamb(P.peach);
-  const left = mesh(new THREE.BoxGeometry(1.05, 4.2, 1.05), wall);
+  const left = mesh(new THREE.CylinderGeometry(0.48, 0.55, 4.2, 12), wall);
   left.position.set(-1.7, 2.1, 0);
   const right = left.clone();
   right.position.x = 1.7;
-  const top = mesh(new THREE.BoxGeometry(4.4, 0.85, 1.1), wall);
+  const top = mesh(rbox(4.4, 0.85, 1.1, 0.1), wall);
   top.position.set(0, 4.15, 0);
   const voidMat = lamb(0x4a3a58);
   const opening = mesh(new THREE.BoxGeometry(2.4, 2.9, 1.2), voidMat);
   opening.position.set(0, 1.45, 0);
-  const arch = mesh(new THREE.CylinderGeometry(1.55, 1.55, 1.05, 14, 1, false, 0, Math.PI), wall);
+  const arch = mesh(new THREE.CylinderGeometry(1.55, 1.55, 1.05, 20, 1, false, 0, Math.PI), wall);
   arch.rotation.z = Math.PI / 2;
   arch.rotation.y = Math.PI / 2;
   arch.position.set(0, 3.05, 0);
@@ -171,21 +171,23 @@ function stallAt(x: number, z: number, i: number, ry: number): THREE.Group {
   g.rotation.y = ry;
   const wood = lamb(P.wood);
   const stripeA = i % 2 ? P.coral : P.teal;
-  const counter = mesh(new THREE.BoxGeometry(1.45, 0.62, 0.8), wood);
+  const counter = mesh(rbox(1.45, 0.62, 0.8, 0.08), wood);
   counter.position.y = 0.4;
-  const awn = mesh(new THREE.BoxGeometry(1.55, 0.08, 1.05), lamb(stripeA));
+  const awn = mesh(rbox(1.55, 0.08, 1.05, 0.03, 1), lamb(stripeA));
   awn.position.set(0, 1.32, 0.08);
   awn.rotation.x = -0.22;
-  const stripe = mesh(new THREE.BoxGeometry(1.55, 0.04, 1.05), lamb(P.cream));
+  const stripe = mesh(rbox(1.55, 0.04, 1.05, 0.02, 1), lamb(P.cream));
   stripe.position.set(0, 1.38, 0.08);
   stripe.rotation.x = -0.22;
-  const pole = mesh(new THREE.BoxGeometry(0.08, 1.2, 0.08), wood);
+  const pole = mesh(new THREE.CylinderGeometry(0.04, 0.045, 1.2, 8), wood);
   pole.position.set(-0.62, 0.65, 0.38);
   const pole2 = pole.clone();
   pole2.position.x = 0.62;
-  const crate = mesh(new THREE.BoxGeometry(0.36, 0.32, 0.36), lamb(P.peach));
+  const crate = mesh(rbox(0.36, 0.32, 0.36, 0.05), lamb(P.peach));
   crate.position.set(0.22, 0.86, 0);
-  g.add(counter, awn, stripe, pole, pole2, crate);
+  const barrel = mesh(barrelGeo(), lamb(P.coralDeep));
+  barrel.position.set(-0.38, 0.92, 0.05);
+  g.add(counter, awn, stripe, pole, pole2, crate, barrel);
   g.add(pot(-0.55, 0.16, 0.48, i * 0.13));
   return g;
 }
@@ -218,18 +220,18 @@ function hedgesAndBeds(map: TownMap, places: Place[]): THREE.Group {
     }
   }
   const dummy = new THREE.Object3D();
-  const hInst = new THREE.InstancedMesh(new THREE.BoxGeometry(2.1, 0.82, 0.45), hedgeMat, Math.max(hedges.length, 1));
+  const hInst = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.28, 1.6, 4, 8), hedgeMat, Math.max(hedges.length, 1));
   hInst.castShadow = true;
   hedges.forEach((h, i) => {
     dummy.position.set(h.x, h.y, h.z);
-    dummy.rotation.set(0, h.ry, 0);
-    dummy.scale.set(h.sx, 1, 1);
+    dummy.rotation.set(0, h.ry, Math.PI / 2);
+    dummy.scale.set(1, h.sx, 1);
     dummy.updateMatrix();
     hInst.setMatrixAt(i, dummy.matrix);
   });
   if (hedges.length) g.add(hInst);
-  const bedInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1.25, 0.24, 0.8), lamb(P.cream), Math.max(beds.length, 1));
-  const flowerInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.95, 0.22, 0.52), lamb(P.flower), Math.max(beds.length, 1));
+  const bedInst = new THREE.InstancedMesh(rbox(1.25, 0.24, 0.8, 0.06, 1), lamb(P.cream), Math.max(beds.length, 1));
+  const flowerInst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.22, 8, 6), lamb(P.flower), Math.max(beds.length, 1));
   beds.forEach((b, i) => {
     dummy.position.set(b.x, 0.14, b.z);
     dummy.rotation.set(0, 0, 0);

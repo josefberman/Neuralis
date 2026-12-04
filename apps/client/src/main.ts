@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import type { Place, WorldSnapshot } from "@neuralis/shared";
 import { IsoCamera } from "./camera.js";
-import { DayNight, isNight } from "./lighting.js";
+import { DayNight, isNight, phaseOf } from "./lighting.js";
 import { buildTerrain, setLamps } from "./terrain.js";
 import { buildPlace, houseBodyMaterial, pastelWall, setWindows } from "./buildings.js";
 import { createCharacter, syncCharacter } from "./characters.js";
@@ -47,7 +47,8 @@ const speechTags = new Map<string, { obj: CSS2DObject; until: number }>();
 let lastSpeechId = "";
 const clock = new THREE.Clock();
 let builtMap = false;
-const forceMinutes = Number(new URLSearchParams(location.search).get("t"));
+const tParam = new URLSearchParams(location.search).get("t");
+const forceMinutes = tParam === null || tParam === "" ? Number.NaN : Number(tParam);
 
 const pickRay = new THREE.Raycaster();
 const pickNdc = new THREE.Vector2();
@@ -226,10 +227,10 @@ function tick(): void {
   iso.update(dt);
   if (world) {
     const tod = Number.isFinite(forceMinutes) ? forceMinutes : world.timeOfDay;
-    const { phase } = dayNight.apply(tod, scene);
-    ui.setClock({ ...world, timeOfDay: tod }, phase);
+    dayNight.apply(tod, scene);
+    ui.setClock(world, phaseOf(world.timeOfDay));
     const night = isNight(tod);
-    const dusk = phase === "Dusk" || phase === "Dawn";
+    const dusk = phaseOf(tod) === "Dusk" || phaseOf(tod) === "Dawn";
     setWindows(night);
     if (terrain) setLamps(terrain, night);
     post.applyNight(night, dusk);

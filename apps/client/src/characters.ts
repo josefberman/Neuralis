@@ -24,7 +24,7 @@ export function createCharacter(resident: Resident): THREE.Group {
 
   const hips = new THREE.Group();
   hips.position.y = 0.4;
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.52, 0.4), cloth);
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.22, 4, 8), cloth);
   torso.position.y = 0.3;
   torso.castShadow = true;
   hips.add(torso);
@@ -96,7 +96,7 @@ export function createCharacter(resident: Resident): THREE.Group {
 function limb(mat: THREE.Material, radius: number, length: number, x: number, y: number): THREE.Group {
   const pivot = new THREE.Group();
   pivot.position.set(x, y, 0);
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(radius * 2, length, radius * 2), mat);
+  const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(radius, Math.max(0.08, length - radius * 2), 3, 8), mat);
   mesh.position.y = -length * 0.45;
   mesh.castShadow = true;
   pivot.add(mesh);

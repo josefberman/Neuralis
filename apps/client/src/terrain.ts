@@ -9,6 +9,7 @@ import {
   type Place,
   type TownMap,
 } from "@neuralis/shared";
+import { barrelGeo, rbox } from "./kit.js";
 import { P, lamb } from "./palette.js";
 import { type Atlas, std } from "./textures.js";
 import { decorateVillage } from "./village.js";
@@ -144,7 +145,15 @@ function curbsAndWalks(map: TownMap, atlas: Atlas): THREE.Group {
 function fountain(map: TownMap): THREE.Group {
   const g = new THREE.Group();
   const stone = lamb(P.fountain);
-  const water = lamb(P.water, { emissive: P.water, emissiveIntensity: 0.08 });
+  const waterMat = new THREE.MeshLambertMaterial({
+    color: P.water,
+    transparent: true,
+    opacity: 0.58,
+    emissive: P.water,
+    emissiveIntensity: 0.16,
+    depthWrite: false,
+  });
+  const dropMat = lamb(0xb8eef0, { emissive: P.water, emissiveIntensity: 0.2, transparent: true, opacity: 0.85 });
   const leaf = lamb(P.leaf);
   const leaf2 = lamb(P.leaf2);
   for (let y = 0; y < map.height; y++) {
@@ -152,70 +161,69 @@ function fountain(map: TownMap): THREE.Group {
       if (map.tiles[y * map.width + x] !== "water") continue;
       const px = (x + 0.5) * TILE_SIZE;
       const pz = (y + 0.5) * TILE_SIZE;
-      const basin = new THREE.Mesh(new THREE.CylinderGeometry(2.65, 2.9, 0.7, 16), stone);
-      basin.position.set(px, 0.38, pz);
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(2.55, 0.22, 8, 22), stone);
-      rim.rotation.x = Math.PI / 2;
-      rim.position.set(px, 0.7, pz);
-      const pool = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.15, 0.16, 16), water);
-      pool.position.set(px, 0.62, pz);
-      const inner = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.25, 0.85, 12), stone);
-      inner.position.set(px, 0.88, pz);
-      const midPool = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.82, 0.1, 12), water);
-      midPool.position.set(px, 1.28, pz);
-      const trunk = new THREE.Mesh(new THREE.BoxGeometry(0.38, 1.45, 0.38), lamb(P.trunk));
-      trunk.position.set(px, 1.55, pz);
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 0.28, 10), stone);
-      cap.position.set(px, 2.3, pz);
+      const basin = new THREE.Mesh(basinLathe(), stone);
+      basin.position.set(px, 0, pz);
       basin.castShadow = true;
+      const pool = new THREE.Mesh(new THREE.CircleGeometry(2.15, 28), waterMat);
+      pool.rotation.x = -Math.PI / 2;
+      pool.position.set(px, 0.52, pz);
+      const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.15, 0.7, 20), stone);
+      inner.position.set(px, 0.72, pz);
       inner.castShadow = true;
-      trunk.castShadow = true;
-      g.add(basin, rim, pool, inner, midPool, trunk, cap);
-      const cubes: Xform[] = [];
+      const innerWater = new THREE.Mesh(new THREE.CircleGeometry(0.78, 20), waterMat);
+      innerWater.rotation.x = -Math.PI / 2;
+      innerWater.position.set(px, 1.1, pz);
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 1.2, 10), lamb(P.trunk));
+      stem.position.set(px, 1.55, pz);
+      stem.castShadow = true;
+      g.add(basin, pool, inner, innerWater, stem);
+      const blobs: Xform[] = [];
       const splash: Xform[] = [];
-      for (let i = 0; i < 48; i++) {
+      for (let i = 0; i < 22; i++) {
         const a = hash(i * 3.1 + x) * Math.PI * 2;
-        const r = 0.15 + hash(i * 7.7) * 1.35;
-        const yy = 1.7 + hash(i * 2.2) * 2.1;
-        cubes.push({
+        const r = 0.12 + hash(i * 7.7) * 0.95;
+        blobs.push({
           x: px + Math.cos(a) * r,
-          y: yy,
+          y: 1.55 + hash(i * 2.2) * 1.55,
           z: pz + Math.sin(a) * r,
-          ry: a,
-          sx: 0.75 + hash(i) * 0.8,
-          sy: 0.75 + hash(i + 1) * 0.8,
-          sz: 0.75 + hash(i + 2) * 0.8,
+          sx: 0.85 + hash(i) * 0.7,
+          sy: 0.85 + hash(i + 1) * 0.7,
+          sz: 0.85 + hash(i + 2) * 0.7,
         });
       }
-      for (let i = 0; i < 28; i++) {
+      for (let i = 0; i < 36; i++) {
         const a = hash(i * 5.5) * Math.PI * 2;
+        const rise = hash(i * 3);
         splash.push({
-          x: px + Math.cos(a) * (0.25 + hash(i) * 1.7),
-          y: 0.95 + hash(i * 3) * 2.1,
-          z: pz + Math.sin(a) * (0.25 + hash(i + 2) * 1.7),
-          sx: 0.45 + hash(i) * 0.4,
-          sy: 0.45 + hash(i + 1) * 0.5,
-          sz: 0.45 + hash(i + 2) * 0.4,
+          x: px + Math.cos(a) * (0.15 + rise * 1.5),
+          y: 0.7 + rise * 1.9,
+          z: pz + Math.sin(a) * (0.15 + rise * 1.5),
+          sx: 0.7 + hash(i) * 0.6,
+          sy: 0.7 + hash(i + 1) * 0.8,
+          sz: 0.7 + hash(i + 2) * 0.6,
         });
       }
-      addInstanced(
-        g,
-        new THREE.BoxGeometry(0.42, 0.42, 0.42),
-        leaf,
-        cubes.filter((_, i) => i % 2 === 0),
-        { cast: true },
-      );
-      addInstanced(
-        g,
-        new THREE.BoxGeometry(0.42, 0.42, 0.42),
-        leaf2,
-        cubes.filter((_, i) => i % 2 === 1),
-        { cast: true },
-      );
-          addInstanced(g, new THREE.BoxGeometry(0.32, 0.32, 0.32), water, splash);
+      addInstanced(g, new THREE.IcosahedronGeometry(0.28, 1), leaf, blobs.filter((_, i) => i % 2 === 0), { cast: true });
+      addInstanced(g, new THREE.IcosahedronGeometry(0.26, 1), leaf2, blobs.filter((_, i) => i % 2 === 1), { cast: true });
+      addInstanced(g, new THREE.SphereGeometry(0.07, 8, 6), dropMat, splash);
     }
   }
   return g;
+}
+
+function basinLathe(): THREE.LatheGeometry {
+  const pts = [
+    new THREE.Vector2(0.04, 0),
+    new THREE.Vector2(2.55, 0),
+    new THREE.Vector2(2.72, 0.1),
+    new THREE.Vector2(2.58, 0.2),
+    new THREE.Vector2(2.32, 0.26),
+    new THREE.Vector2(2.22, 0.62),
+    new THREE.Vector2(2.48, 0.76),
+    new THREE.Vector2(2.3, 0.82),
+    new THREE.Vector2(2.08, 0.5),
+  ];
+  return new THREE.LatheGeometry(pts, 28);
 }
 
 function trees(map: TownMap, places: Place[]): THREE.Group {
@@ -244,7 +252,7 @@ function trees(map: TownMap, places: Place[]): THREE.Group {
     }
   }
 
-  const trunkInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.28, 1.1, 0.28), trunkMat, spots.length);
+  const trunkInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.11, 0.16, 1.15, 8), trunkMat, spots.length);
   const leafItems: Xform[] = [];
   spots.forEach((p, i) => {
     dummy.position.set(p.x, 0.55 * p.s, p.z);
@@ -252,24 +260,28 @@ function trees(map: TownMap, places: Place[]): THREE.Group {
     dummy.rotation.set(0, p.r, 0);
     dummy.updateMatrix();
     trunkInst.setMatrixAt(i, dummy.matrix);
-    for (let k = 0; k < 7; k++) {
-      const a = k * 0.9 + p.r;
-      const rr = 0.15 + (k % 3) * 0.18;
-      leafItems.push({
-        x: p.x + Math.cos(a) * rr * p.s,
-        y: (1.15 + (k % 4) * 0.28) * p.s,
-        z: p.z + Math.sin(a) * rr * p.s,
-        ry: a,
-        sx: p.s * (0.7 + (k % 3) * 0.15),
-        sy: p.s * (0.7 + (k % 2) * 0.2),
-        sz: p.s * (0.7 + (k % 3) * 0.15),
-      });
-    }
+    leafItems.push({ x: p.x, y: 1.35 * p.s, z: p.z, sx: p.s * 1.15, sy: p.s * 1.05, sz: p.s * 1.15 });
+    leafItems.push({
+      x: p.x + 0.22 * p.s,
+      y: 1.55 * p.s,
+      z: p.z + 0.12 * p.s,
+      sx: p.s * 0.75,
+      sy: p.s * 0.7,
+      sz: p.s * 0.75,
+    });
+    leafItems.push({
+      x: p.x - 0.18 * p.s,
+      y: 1.48 * p.s,
+      z: p.z - 0.14 * p.s,
+      sx: p.s * 0.65,
+      sy: p.s * 0.6,
+      sz: p.s * 0.65,
+    });
   });
   trunkInst.castShadow = true;
   g.add(trunkInst);
-  addInstanced(g, new THREE.BoxGeometry(0.7, 0.7, 0.7), leafA, leafItems.filter((_, i) => i % 2 === 0), { cast: true });
-  addInstanced(g, new THREE.BoxGeometry(0.7, 0.7, 0.7), leafB, leafItems.filter((_, i) => i % 2 === 1), { cast: true });
+  addInstanced(g, new THREE.IcosahedronGeometry(0.55, 1), leafA, leafItems.filter((_, i) => i % 2 === 0), { cast: true });
+  addInstanced(g, new THREE.IcosahedronGeometry(0.5, 1), leafB, leafItems.filter((_, i) => i % 2 === 1), { cast: true });
   return g;
 }
 
@@ -295,14 +307,15 @@ function lamps(): THREE.Group {
     }
   }
   for (const t of spots) {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 2.8, 8), poleMat);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, 2.8, 10), poleMat);
     pole.position.set(t.x, 1.4, t.z);
     pole.castShadow = true;
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 0.08), poleMat);
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.5, 8), poleMat);
+    arm.rotation.z = Math.PI / 2;
     arm.position.set(t.x + 0.18, 2.7, t.z);
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.42, 0.38), lamb(P.cream));
-    head.position.set(t.x, 2.72, t.z);
-    const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.24), bulbMat);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), lamb(P.cream));
+    head.position.set(t.x, 2.62, t.z);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), bulbMat);
     bulb.position.set(t.x, 2.48, t.z);
     bulb.userData.lamp = bulbMat;
     g.add(pole, arm, head, bulb);
@@ -335,11 +348,11 @@ function props(map: TownMap, places: Place[]): THREE.Group {
       const px = (x + 0.5) * TILE_SIZE;
       const pz = (y + 0.5) * TILE_SIZE;
       const rot = n > 0.95 ? Math.PI / 2 : 0;
-      const bed = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.42, 0.72), wood);
+      const bed = new THREE.Mesh(rbox(1.35, 0.42, 0.72, 0.08), wood);
       bed.position.set(px, 0.42, pz);
       bed.rotation.y = rot;
       bed.castShadow = true;
-      const wheelGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.1, 10);
+      const wheelGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.1, 16);
       const wheels: THREE.Mesh[] = [];
       for (const [ox, oz] of [
         [-0.48, -0.32],
@@ -361,14 +374,14 @@ function props(map: TownMap, places: Place[]): THREE.Group {
     }
   }
 
-  const barrelGeo = new THREE.CylinderGeometry(0.2, 0.22, 0.48, 10);
-  const crateGeo = new THREE.BoxGeometry(0.42, 0.38, 0.42);
+  const barrels = barrelGeo();
+  const crateGeo = rbox(0.42, 0.38, 0.42, 0.06);
   for (let y = 4; y <= 14; y += 2) {
     for (const axis of [3, 7, 11, 15]) {
       if (hash(axis * 5 + y) < 0.55) continue;
       const px = (axis + 0.5) * TILE_SIZE + 1.55;
       const pz = (y + 0.5) * TILE_SIZE;
-      const b = new THREE.Mesh(barrelGeo, barrelMat);
+      const b = new THREE.Mesh(barrels, barrelMat);
       b.position.set(px, 0.26, pz);
       b.castShadow = true;
       const crate = new THREE.Mesh(crateGeo, wood);
@@ -382,7 +395,7 @@ function props(map: TownMap, places: Place[]): THREE.Group {
     const px = (place.tile.x + 0.5) * TILE_SIZE;
     const pz = (place.tile.y + 0.5) * TILE_SIZE;
     for (let i = 0; i < 3; i++) {
-      const b = new THREE.Mesh(barrelGeo, i % 2 ? barrelMat : wood);
+      const b = new THREE.Mesh(barrels, i % 2 ? barrelMat : wood);
       b.position.set(px + 1.65 + i * 0.18, 0.26, pz + 1.3 - i * 0.12);
       b.castShadow = true;
       g.add(b);
@@ -393,15 +406,15 @@ function props(map: TownMap, places: Place[]): THREE.Group {
     if (hash(place.tile.x * 9 + place.tile.y) < 0.5) continue;
     const px = (place.tile.x + 0.5) * TILE_SIZE;
     const pz = (place.tile.y + 0.5) * TILE_SIZE;
-    const fence = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.5, 0.08), wood);
+    const fence = new THREE.Mesh(rbox(1.5, 0.5, 0.08, 0.03, 1), wood);
     fence.position.set(px + 1.35, 0.32, pz);
     fence.rotation.y = Math.PI / 2;
     fence.castShadow = true;
     g.add(fence);
   }
 
-  const benchGeo = new THREE.BoxGeometry(1.5, 0.12, 0.4);
-  const backGeo = new THREE.BoxGeometry(1.5, 0.38, 0.08);
+  const benchGeo = rbox(1.5, 0.12, 0.4, 0.04, 1);
+  const backGeo = rbox(1.5, 0.38, 0.08, 0.03, 1);
   for (const axis of [3, 7, 11, 15]) {
     for (const y of [5, 9, 13]) {
       if (hash(axis * 9 + y) < 0.35) continue;
@@ -416,7 +429,7 @@ function props(map: TownMap, places: Place[]): THREE.Group {
     }
   }
   const potGeo = new THREE.CylinderGeometry(0.12, 0.16, 0.22, 8);
-  const bloomGeo = new THREE.BoxGeometry(0.14, 0.12, 0.14);
+  const bloomGeo = new THREE.SphereGeometry(0.1, 8, 6);
   const potMat = lamb(P.peach);
   const bloomMat = lamb(P.flower);
   for (let i = 0; i < 18; i++) {

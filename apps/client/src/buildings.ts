@@ -13,6 +13,7 @@ import {
   plinth,
   pot,
   quoins,
+  rbox,
   roofColor,
   setKitWindows,
   timber,
@@ -73,18 +74,19 @@ export function villageHouse(seed: number, wallHex: number, storeys: number): TH
   const floorH = 1.52;
   const bodyH = floorH * storeys;
   g.add(plinth(wide, deep));
-  const body = mesh(new THREE.BoxGeometry(wide, bodyH, deep), wall);
+  const body = mesh(rbox(wide, bodyH, deep, 0.12), wall);
   body.position.y = 0.3 + bodyH / 2;
   g.add(body);
   g.add(quoins(wide, deep, bodyH, 0.3, lamb(P.peach)));
   for (let s = 1; s < storeys; s++) g.add(timber(wide, 0.3 + s * floorH, deep));
+  const roofH = 1.85;
   const roofY = 0.3 + bodyH;
-  g.add(pitchedRoof(wide, deep, 1.95, roofY, roofMat));
-  if (seed > 0.34) g.add(dormer(wide * 0.18, roofY + 0.42, deep * 0.18, wall, roofMat));
-  g.add(chimney(wide * 0.34, roofY + 1.55, -deep * 0.14));
+  g.add(pitchedRoof(wide, deep, roofH, roofY, roofMat, wall));
+  if (seed > 0.34) g.add(dormer(wide * 0.18, roofY, roofH, deep, wall, roofMat));
+  g.add(chimney(wide * 0.28, roofY + roofH * 0.62, -0.12));
   const faceZ = deep / 2 + 0.05;
   g.add(woodDoor(0, 0.92, faceZ + 0.02));
-  const steps = mesh(new THREE.BoxGeometry(1.2, 0.2, 0.5), lamb(P.cream));
+  const steps = mesh(rbox(1.2, 0.2, 0.5, 0.05, 1), lamb(P.cream));
   steps.position.set(0, 0.12, faceZ + 0.22);
   g.add(steps);
   for (let s = 0; s < storeys; s++) {
@@ -109,29 +111,29 @@ function townHall(): THREE.Group {
   const w = 4.55;
   const d = 3.85;
   g.add(plinth(w, d));
-  const base = mesh(new THREE.BoxGeometry(w, 3.55, d), wall);
+  const base = mesh(rbox(w, 3.55, d, 0.14), wall);
   base.position.y = 1.92;
   g.add(base);
   g.add(quoins(w, d, 3.55, 0.3));
   g.add(timber(w, 1.75, d));
   g.add(timber(w, 3.25, d));
-  g.add(pitchedRoof(w, d, 1.7, 3.7, roof));
-  const wing = mesh(new THREE.BoxGeometry(1.7, 2.6, 2.2), lamb(P.peach));
+  g.add(pitchedRoof(w, d, 1.7, 3.7, roof, wall));
+  const wing = mesh(rbox(1.7, 2.6, 2.2, 0.12), lamb(P.peach));
   wing.position.set(-2.6, 1.5, 0.2);
   g.add(wing);
-  const wingRoof = pitchedRoof(1.85, 2.35, 1.1, 2.8, lamb(P.teal));
+  const wingRoof = pitchedRoof(1.85, 2.35, 1.1, 2.8, lamb(P.teal), lamb(P.peach));
   wingRoof.position.set(-2.6, 0, 0.2);
   g.add(wingRoof);
-  const tower = mesh(new THREE.BoxGeometry(1.85, 4.1, 1.85), lamb(P.peach));
+  const tower = mesh(rbox(1.85, 4.1, 1.85, 0.12), lamb(P.peach));
   tower.position.set(0, 5.35, 0);
   g.add(tower);
-  const band = mesh(new THREE.BoxGeometry(2.05, 0.16, 2.05), lamb(P.cream));
+  const band = mesh(rbox(2.05, 0.16, 2.05, 0.04, 1), lamb(P.cream));
   band.position.set(0, 6.9, 0);
   g.add(band);
   g.add(merlons(7.35, 0.85, lamb(P.peach), 0.42));
-  g.add(pitchedRoof(2.05, 2.05, 1.2, 7.55, lamb(P.teal)));
+  g.add(pitchedRoof(2.05, 2.05, 1.15, 7.55, lamb(P.teal), lamb(P.peach)));
   g.add(woodDoor(0, 1.05, d / 2 + 0.05, 0.78, 1.5));
-  const steps = mesh(new THREE.BoxGeometry(2.6, 0.24, 1.0), lamb(P.cream));
+  const steps = mesh(rbox(2.6, 0.24, 1.0, 0.06, 1), lamb(P.cream));
   steps.position.set(0, 0.14, d / 2 + 0.45);
   g.add(steps);
   g.add(bannerAt(1.85, 2.4, d / 2 + 0.05, P.banner));
@@ -150,14 +152,14 @@ function library(): THREE.Group {
   const w = 4.15;
   const d = 3.55;
   g.add(plinth(w, d));
-  const body = mesh(new THREE.BoxGeometry(w, 3.7, d), wall);
+  const body = mesh(rbox(w, 3.7, d, 0.14), wall);
   body.position.y = 2.0;
   g.add(body);
   g.add(quoins(w, d, 3.7, 0.3));
   g.add(timber(w, 1.95, d));
-  g.add(pitchedRoof(w, d, 1.85, 3.85, lamb(P.teal)));
+  g.add(pitchedRoof(w, d, 1.75, 3.85, lamb(P.teal), wall));
   g.add(woodDoor(0, 1.0, d / 2 + 0.05, 0.66, 1.32));
-  const sign = mesh(new THREE.BoxGeometry(1.7, 0.42, 0.1), lamb(P.coral));
+  const sign = mesh(rbox(1.7, 0.42, 0.1, 0.04, 1), lamb(P.coral));
   sign.position.set(0, 2.7, d / 2 + 0.08);
   g.add(sign);
   g.add(archWindow(-1.25, 1.35, d / 2 + 0.04, false, 0.42, 0.9));
@@ -166,7 +168,7 @@ function library(): THREE.Group {
   g.add(archWindow(1.25, 2.7, d / 2 + 0.04, false, 0.42, 0.58));
   g.add(chimney(w * 0.32, 5.1, -0.25));
   g.add(bannerAt(-1.85, 2.15, d / 2 + 0.05, P.teal));
-  g.add(dormer(0.8, 4.35, 0.2, wall, lamb(P.teal)));
+  g.add(dormer(0.8, 3.85, 1.75, d, wall, lamb(P.teal)));
   return g;
 }
 
@@ -176,16 +178,16 @@ function cafe(): THREE.Group {
   const w = 3.85;
   const d = 3.35;
   g.add(plinth(w, d));
-  const body = mesh(new THREE.BoxGeometry(w, 2.85, d), wall);
+  const body = mesh(rbox(w, 2.85, d, 0.12), wall);
   body.position.y = 1.58;
   g.add(body);
   g.add(quoins(w, d, 2.85, 0.3));
   g.add(timber(w, 1.65, d));
-  g.add(pitchedRoof(w, d, 1.75, 3.0, lamb(P.coral)));
-  const awning = mesh(new THREE.BoxGeometry(3.35, 0.12, 1.25), lamb(P.coralDeep));
+  g.add(pitchedRoof(w, d, 1.65, 3.0, lamb(P.coral), wall));
+  const awning = mesh(rbox(3.35, 0.12, 1.25, 0.04, 1), lamb(P.coralDeep));
   awning.position.set(0, 1.95, d / 2 + 0.5);
   awning.rotation.x = -0.28;
-  const stripe = mesh(new THREE.BoxGeometry(3.35, 0.05, 1.25), lamb(P.cream));
+  const stripe = mesh(rbox(3.35, 0.05, 1.25, 0.02, 1), lamb(P.cream));
   stripe.position.copy(awning.position);
   stripe.position.y += 0.06;
   stripe.rotation.x = -0.28;
@@ -199,7 +201,7 @@ function cafe(): THREE.Group {
   g.add(table);
   g.add(flowerBox(1.45, 0.28, d / 2 + 0.24));
   g.add(pot(-1.55, 0.18, d / 2 + 0.55, 0.2));
-  g.add(dormer(0.4, 3.45, 0.15, wall, lamb(P.coral)));
+  g.add(dormer(0.4, 3.0, 1.65, d, wall, lamb(P.coral)));
   return g;
 }
 
@@ -209,13 +211,13 @@ function workshop(): THREE.Group {
   const w = 4.1;
   const d = 3.45;
   g.add(plinth(w, d));
-  const body = mesh(new THREE.BoxGeometry(w, 3.1, d), wall);
+  const body = mesh(rbox(w, 3.1, d, 0.12), wall);
   body.position.y = 1.7;
   g.add(body);
   g.add(quoins(w, d, 3.1, 0.3));
   g.add(timber(w, 1.7, d));
-  g.add(pitchedRoof(w, d, 1.55, 3.25, lamb(P.tealDeep)));
-  const door = mesh(new THREE.BoxGeometry(1.45, 1.55, 0.1), lamb(P.wood));
+  g.add(pitchedRoof(w, d, 1.5, 3.25, lamb(P.tealDeep), wall));
+  const door = mesh(rbox(1.45, 1.55, 0.1, 0.05, 1), lamb(P.wood));
   door.position.set(0, 0.95, d / 2 + 0.05);
   g.add(door);
   const stripe = mesh(new THREE.BoxGeometry(1.45, 0.14, 0.06), lamb(P.coral));
@@ -236,10 +238,10 @@ function parkExtras(): THREE.Group {
     [2.9, -0.15, 0],
     [0.25, -2.9, Math.PI / 2],
   ] as const) {
-    const seat = mesh(new THREE.BoxGeometry(1.65, 0.14, 0.45), wood);
+    const seat = mesh(rbox(1.65, 0.14, 0.45, 0.04, 1), wood);
     seat.position.set(x, 0.44, z);
     seat.rotation.y = rot;
-    const back = mesh(new THREE.BoxGeometry(1.65, 0.44, 0.09), wood);
+    const back = mesh(rbox(1.65, 0.44, 0.09, 0.03, 1), wood);
     back.position.set(x, 0.7, z + (rot ? 0 : -0.18));
     back.rotation.y = rot;
     g.add(seat, back);
