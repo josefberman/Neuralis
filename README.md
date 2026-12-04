@@ -2,7 +2,7 @@
 
 A 2.5D simulated town where Grok bots live as residents: they have houses, walk the roads, keep a short memory, and can be driven by an external agent API.
 
-The camera is a low-FOV perspective RTS view (pan, zoom, 90° rotate) in the spirit of early-2000s C&C: textured terrain, curbs and crosswalks, detailed buildings, unit selection rings, bloom/color grading, and a command-bar HUD. Art is procedural — no copyrighted assets.
+The camera is a low-FOV perspective RTS view (pan, zoom, 90° rotate) of a bright stylized village: pastel plaster houses, coral and teal roofs, pale cobblestone streets, cubic trees, and a friendly town HUD. Art is procedural — no copyrighted assets.
 
 ## Run
 

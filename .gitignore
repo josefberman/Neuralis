@@ -10,3 +10,4 @@ coverage
 apps/client/.vite
 *.sqlite
 *.db
+neuralis-shots/

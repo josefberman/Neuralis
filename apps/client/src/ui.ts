@@ -43,7 +43,7 @@ export function bindUi() {
         log.textContent = "";
         portrait.classList.remove("has-unit");
         portrait.style.background = "";
-        cap.textContent = "NO UNIT";
+        cap.textContent = "Nobody yet";
         return;
       }
       if (selection.kind === "resident") {
@@ -112,18 +112,18 @@ export function drawMinimap(
   if (!ctx) return;
   const { width, height, tiles } = world.map;
   const s = canvas.width / width;
-  ctx.fillStyle = "#132016";
+  ctx.fillStyle = "#dff3c8";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const t = tiles[y * width + x];
       ctx.fillStyle =
-        t === "road" ? "#5c5d60" : t === "plaza" ? "#c2b280" : t === "water" ? "#3a7ca5" : "#3a6a30";
+        t === "road" ? "#e9eef4" : t === "plaza" ? "#f4f7fb" : t === "water" ? "#8ed8dc" : "#8fd45c";
       ctx.fillRect(x * s, y * s, s + 0.5, s + 0.5);
     }
   }
   for (const p of world.places) {
-    ctx.fillStyle = p.kind === "house" ? p.accentColor : "#d7c27a";
+    ctx.fillStyle = p.kind === "house" ? p.accentColor : "#e07a7a";
     ctx.fillRect(p.tile.x * s + 1, p.tile.y * s + 1, s - 2, s - 2);
   }
   for (const r of world.residents) {
@@ -133,7 +133,7 @@ export function drawMinimap(
     ctx.arc(r.position.x * s, r.position.y * s, 2.6, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.strokeStyle = "#f4e4b3";
+  ctx.strokeStyle = "#4eae90";
   ctx.lineWidth = 1;
   ctx.strokeRect((look.x / 4) * s - 8, (look.z / 4) * s - 8, 16, 16);
 }

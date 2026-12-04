@@ -22,8 +22,8 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.22;
+renderer.toneMapping = THREE.NoToneMapping;
+renderer.toneMappingExposure = 1.05;
 
 const labels = new CSS2DRenderer({ element: labelLayer });
 labels.setSize(innerWidth, innerHeight);

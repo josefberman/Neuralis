@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { clockFromMinutes } from "@neuralis/shared";
+import { P } from "./palette.js";
 
 export class DayNight {
   readonly hemi: THREE.HemisphereLight;
@@ -8,13 +9,13 @@ export class DayNight {
   readonly ambient: THREE.AmbientLight;
 
   constructor(scene: THREE.Scene) {
-    this.hemi = new THREE.HemisphereLight(0xd7e4b8, 0x4a3824, 0.72);
+    this.hemi = new THREE.HemisphereLight(0xfff4e4, 0xb8d4a8, 0.95);
     scene.add(this.hemi);
 
-    this.ambient = new THREE.AmbientLight(0xffe8c4, 0.28);
+    this.ambient = new THREE.AmbientLight(0xfff6ea, 0.55);
     scene.add(this.ambient);
 
-    this.sun = new THREE.DirectionalLight(0xffe6b8, 1.7);
+    this.sun = new THREE.DirectionalLight(0xfff0d4, 1.15);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.camera.near = 1;
@@ -24,12 +25,13 @@ export class DayNight {
     this.sun.shadow.camera.right = e;
     this.sun.shadow.camera.top = e;
     this.sun.shadow.camera.bottom = -e;
-    this.sun.shadow.bias = -0.0006;
-    this.sun.shadow.normalBias = 0.04;
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.05;
+    this.sun.shadow.radius = 3;
     scene.add(this.sun);
     scene.add(this.sun.target);
 
-    this.moon = new THREE.DirectionalLight(0x9eb6ff, 0.42);
+    this.moon = new THREE.DirectionalLight(0xb8c8ff, 0.35);
     this.moon.castShadow = false;
     scene.add(this.moon);
   }
@@ -39,25 +41,25 @@ export class DayNight {
     const h = hour + minute / 60;
     const sky = skyColor(h);
     scene.background = new THREE.Color(sky);
-    scene.fog = new THREE.Fog(sky, 130, 280);
+    scene.fog = new THREE.Fog(sky, 160, 340);
 
     const dayFactor = clamp01(Math.sin(((h - 5.5) / 13.5) * Math.PI));
     const night = h < 5.5 || h > 20.2 ? 1 : h < 7 ? (7 - h) / 1.5 : h > 18.5 ? (h - 18.5) / 1.7 : 0;
 
-    this.sun.intensity = 0.22 + dayFactor * 1.65;
-    this.hemi.intensity = 0.34 + dayFactor * 0.55;
-    this.ambient.intensity = 0.22 + dayFactor * 0.16;
-    this.moon.intensity = 0.16 + night * 0.42;
+    this.sun.intensity = 0.25 + dayFactor * 1.05;
+    this.hemi.intensity = 0.4 + dayFactor * 0.6;
+    this.ambient.intensity = 0.28 + dayFactor * 0.32;
+    this.moon.intensity = 0.18 + night * 0.32;
 
     const az = (h / 24) * Math.PI * 2 - Math.PI / 2;
-    const elevDeg = h < 6.5 || h > 19.5 ? -6 : 22 + dayFactor * 38;
+    const elevDeg = h < 6.5 || h > 19.5 ? -4 : 28 + dayFactor * 28;
     const elev = THREE.MathUtils.degToRad(elevDeg);
     const r = 78;
-    this.sun.position.set(38 + Math.cos(az) * r, 10 + Math.sin(elev) * 58, 38 + Math.sin(az) * r);
+    this.sun.position.set(38 + Math.cos(az) * r, 12 + Math.sin(elev) * 58, 38 + Math.sin(az) * r);
     this.sun.target.position.set(38, 0, 38);
     this.moon.position.set(38 - Math.cos(az) * r, 36, 38 - Math.sin(az) * r);
 
-    this.sun.color.set(h < 8 || h > 17 ? 0xffb070 : 0xffe8c0);
+    this.sun.color.set(h < 8 || h > 17 ? 0xffd0a0 : 0xfff2dc);
     return { phase: phaseName(h), sky };
   }
 }
@@ -77,10 +79,10 @@ function phaseName(h: number): string {
 }
 
 function skyColor(h: number): number {
-  const night = 0x0c1424;
-  const dawn = 0xc47a4a;
-  const day = 0x7eb4d8;
-  const dusk = 0xd07a48;
+  const night = P.skyNight;
+  const dawn = 0xf0b48a;
+  const day = P.sky;
+  const dusk = 0xe8a878;
   if (h < 5) return night;
   if (h < 7) return lerpHex(night, dawn, (h - 5) / 2);
   if (h < 8) return lerpHex(dawn, day, h - 7);
