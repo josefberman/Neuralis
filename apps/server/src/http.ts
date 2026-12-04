@@ -731,10 +731,28 @@ const MIME: Record<string, string> = {
   ".bundle": "application/octet-stream",
 };
 
+function mimeFor(filePath: string): string {
+  const ext = extname(filePath).toLowerCase();
+  if (ext === ".br" || ext === ".gz") {
+    return MIME[extname(filePath.slice(0, -ext.length)).toLowerCase()] ?? "application/octet-stream";
+  }
+  return MIME[ext] ?? "application/octet-stream";
+}
+
+function contentEncodingFor(ext: string): string | null {
+  if (ext === ".br") return "br";
+  if (ext === ".gz") return "gzip";
+  return null;
+}
+
 function serveWeb(
   root: string,
   urlPath: string,
-  reply: { type: (t: string) => unknown; send: (b: unknown) => unknown },
+  reply: {
+    type: (t: string) => unknown;
+    header: (k: string, v: string) => unknown;
+    send: (b: unknown) => unknown;
+  },
 ): boolean {
   const clean = decodeURIComponent(urlPath.split("?")[0] ?? "/");
   const rel = clean === "/" ? "index.html" : clean.replace(/^\/+/, "");
@@ -745,7 +763,13 @@ function serveWeb(
     if (!existsSync(abs)) return false;
   }
   const buf = readFileSync(abs);
-  reply.type(MIME[extname(abs)] ?? "application/octet-stream");
+  const ext = extname(abs).toLowerCase();
+  const encoding = contentEncodingFor(ext);
+  reply.type(mimeFor(abs));
+  if (encoding) {
+    reply.header("Content-Encoding", encoding);
+    reply.header("Vary", "Accept-Encoding");
+  }
   reply.send(buf);
   return true;
 }
