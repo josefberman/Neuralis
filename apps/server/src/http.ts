@@ -768,14 +768,14 @@ const MIME: Record<string, string> = {
 
 function mimeFor(filePath: string): string {
   const ext = extname(filePath).toLowerCase();
-  if (ext === ".br" || ext === ".gz") {
+  if (ext === ".br" || ext === ".gz" || ext === ".unityweb") {
     return MIME[extname(filePath.slice(0, -ext.length)).toLowerCase()] ?? "application/octet-stream";
   }
   return MIME[ext] ?? "application/octet-stream";
 }
 
 function contentEncodingFor(ext: string): string | null {
-  if (ext === ".br") return "br";
+  if (ext === ".br" || ext === ".unityweb") return "br";
   if (ext === ".gz") return "gzip";
   return null;
 }

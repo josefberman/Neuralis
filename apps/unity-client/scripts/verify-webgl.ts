@@ -58,6 +58,7 @@ async function main() {
       viewport,
       deviceScaleFactor: dsf,
     });
+    page.setDefaultTimeout(180_000);
     const logs: string[] = [];
     page.on("pageerror", (err) => {
       exceptions.push(`${label}: ${err.message}`);
@@ -76,9 +77,9 @@ async function main() {
     }
     const info = await page.evaluate(() => (window as unknown as { neuralisCanvasInfo?: unknown }).neuralisCanvasInfo);
     report.push(`${label} canvas=${JSON.stringify(info)}`);
-    const path = `${OUT}/${label}.png`;
-    await page.screenshot({ path, fullPage: true });
     writeFileSync(`${OUT}/${label}.console.txt`, logs.join("\n"));
+    const path = `${OUT}/${label}.png`;
+    await page.screenshot({ path, fullPage: false, timeout: 180_000 });
     if (openChat && viewport.width >= 1280) {
       const clip = { x: viewport.width - 400, y: 72, width: 384, height: 900 };
       await page.screenshot({ path: `${OUT}/${label}-chat-crop.png`, clip });

@@ -150,6 +150,11 @@ namespace Neuralis
 
         public async void RefreshBots()
         {
+            if (string.IsNullOrEmpty(Api?.OwnerToken))
+            {
+                Hint("Open Settings and paste the owner token.");
+                return;
+            }
             try
             {
                 var json = await Api.Get("/api/v1/owner/bots");

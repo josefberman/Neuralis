@@ -15,6 +15,7 @@ describe("Unity WebGL static files", () => {
     writeFileSync(join(root, "Build", "public.wasm.br"), Buffer.from("fake-br-wasm"));
     writeFileSync(join(root, "Build", "public.data.br"), Buffer.from("fake-br-data"));
     writeFileSync(join(root, "Build", "public.loader.js.gz"), Buffer.from("fake-gz-js"));
+    writeFileSync(join(root, "Build", "public.framework.js.unityweb"), Buffer.from("fake-unityweb-js"));
     writeFileSync(join(root, "plain.js"), "console.log(1)");
 
     const app = await buildServer(new World(), {
@@ -47,6 +48,15 @@ describe("Unity WebGL static files", () => {
       expect(gz.headers["content-encoding"]).toBe("gzip");
       expect(gz.headers["vary"]).toMatch(/Accept-Encoding/i);
       expect(String(gz.headers["content-type"])).toMatch(/text\/javascript/);
+
+      const unityweb = await app.inject({
+        method: "GET",
+        url: "/Build/public.framework.js.unityweb",
+      });
+      expect(unityweb.statusCode).toBe(200);
+      expect(unityweb.headers["content-encoding"]).toBe("br");
+      expect(unityweb.headers["vary"]).toMatch(/Accept-Encoding/i);
+      expect(String(unityweb.headers["content-type"])).toMatch(/text\/javascript/);
 
       const plain = await app.inject({ method: "GET", url: "/plain.js" });
       expect(plain.statusCode).toBe(200);

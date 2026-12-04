@@ -433,7 +433,9 @@ namespace Neuralis
                 anim.enabled = true;
                 return;
             }
-            foreach (var clip in anim.runtimeAnimatorController.animationClips)
+            var clips = anim.runtimeAnimatorController.animationClips;
+            if (clips == null) return;
+            foreach (var clip in clips)
             {
                 if (clip == null) continue;
                 if (clip.name.IndexOf(want, System.StringComparison.OrdinalIgnoreCase) < 0
