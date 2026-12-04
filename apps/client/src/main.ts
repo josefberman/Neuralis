@@ -4,7 +4,7 @@ import type { Place, WorldSnapshot } from "@neuralis/shared";
 import { IsoCamera } from "./camera.js";
 import { DayNight, isNight } from "./lighting.js";
 import { buildTerrain, setLamps } from "./terrain.js";
-import { buildPlace, houseBodyMaterial, setWindows } from "./buildings.js";
+import { buildPlace, houseBodyMaterial, pastelWall, setWindows } from "./buildings.js";
 import { createCharacter, syncCharacter } from "./characters.js";
 import { connectWorld } from "./net.js";
 import { PostStack } from "./post.js";
@@ -47,6 +47,7 @@ const speechTags = new Map<string, { obj: CSS2DObject; until: number }>();
 let lastSpeechId = "";
 const clock = new THREE.Clock();
 let builtMap = false;
+const forceMinutes = Number(new URLSearchParams(location.search).get("t"));
 
 const pickRay = new THREE.Raycaster();
 const pickNdc = new THREE.Vector2();
@@ -58,7 +59,7 @@ connectWorld(
       terrain = buildTerrain(snap.map, snap.places, atlas);
       scene.add(terrain);
       for (const p of snap.places) {
-        const mesh = buildPlace(p, atlas);
+        const mesh = buildPlace(p, atlas, snap.map);
         placeMeshes.set(p.id, mesh);
         scene.add(mesh);
       }
@@ -74,7 +75,7 @@ function syncWorld(snap: WorldSnapshot): void {
     const mesh = placeMeshes.get(p.id);
     if (!mesh) continue;
     const mat = houseBodyMaterial(mesh);
-    if (p.kind === "house" && mat) mat.color.set(p.accentColor);
+    if (p.kind === "house" && mat) mat.color.copy(pastelWall(p.accentColor));
   }
 
   const seen = new Set<string>();
@@ -119,7 +120,7 @@ function makeTag(cls: string, text: string): CSS2DObject {
   el.className = cls;
   el.textContent = text;
   const obj = new CSS2DObject(el);
-  obj.position.set(0, 1.85, 0);
+  obj.position.set(0, 2.05, 0);
   return obj;
 }
 
@@ -224,9 +225,10 @@ function tick(): void {
   iso.panKeys(keys, dt);
   iso.update(dt);
   if (world) {
-    const { phase } = dayNight.apply(world.timeOfDay, scene);
-    ui.setClock(world, phase);
-    const night = isNight(world.timeOfDay);
+    const tod = Number.isFinite(forceMinutes) ? forceMinutes : world.timeOfDay;
+    const { phase } = dayNight.apply(tod, scene);
+    ui.setClock({ ...world, timeOfDay: tod }, phase);
+    const night = isNight(tod);
     const dusk = phase === "Dusk" || phase === "Dawn";
     setWindows(night);
     if (terrain) setLamps(terrain, night);
@@ -255,7 +257,7 @@ function refreshHouseColors(places: Place[]): void {
     const mesh = placeMeshes.get(p.id);
     if (!mesh) continue;
     const mat = houseBodyMaterial(mesh);
-    if (mat) mat.color.set(p.accentColor);
+    if (mat) mat.color.copy(pastelWall(p.accentColor));
   }
 }
 

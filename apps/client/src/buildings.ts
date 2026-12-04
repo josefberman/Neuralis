@@ -1,18 +1,33 @@
 import * as THREE from "three";
-import { TILE_SIZE, type Place } from "@neuralis/shared";
+import { TILE_SIZE, terrainAt, type Place, type TownMap } from "@neuralis/shared";
+import {
+  archWindow,
+  bannerAt,
+  chimney,
+  dormer,
+  flowerBox,
+  hash,
+  merlons,
+  mesh,
+  pitchedRoof,
+  plinth,
+  pot,
+  quoins,
+  roofColor,
+  setKitWindows,
+  timber,
+  woodDoor,
+} from "./kit.js";
 import { P, lamb } from "./palette.js";
-import type { Atlas } from "./textures.js";
 
-const windowNight = lamb(P.window, { emissive: 0xffc14a, emissiveIntensity: 0 });
-const trim = lamb(P.purple);
-
-export function buildPlace(place: Place, _atlas: Atlas): THREE.Group {
+export function buildPlace(place: Place, _atlas: unknown, map: TownMap): THREE.Group {
   const g = new THREE.Group();
   g.position.set((place.tile.x + 0.5) * TILE_SIZE, 0, (place.tile.y + 0.5) * TILE_SIZE);
+  g.rotation.y = faceRoad(map, place.tile.x, place.tile.y);
   g.userData = { type: "place", id: place.id };
   switch (place.kind) {
     case "house": {
-      const h = house(place);
+      const h = villageHouse(hash(place.tile.x * 17 + place.tile.y * 9), pastelWall(place.accentColor).getHex(), 2 + (hash(place.id.length) > 0.45 ? 1 : 0));
       g.add(h);
       g.userData.bodyMat = h.userData.bodyMat;
       break;
@@ -38,62 +53,52 @@ export function buildPlace(place: Place, _atlas: Atlas): THREE.Group {
 }
 
 export function setWindows(night: boolean): void {
-  windowNight.emissiveIntensity = night ? 1.6 : 0;
+  setKitWindows(night);
 }
 
-function pastelWall(hex: string): THREE.Color {
+export function pastelWall(hex: string): THREE.Color {
   const c = new THREE.Color(hex);
-  c.lerp(new THREE.Color(P.tan), 0.62);
-  c.offsetHSL(0, -0.08, 0.14);
+  c.lerp(new THREE.Color(P.tan), 0.55);
+  c.offsetHSL(0, -0.06, 0.1);
   return c;
 }
 
-function house(place: Place): THREE.Group {
+export function villageHouse(seed: number, wallHex: number, storeys: number): THREE.Group {
   const g = new THREE.Group();
-  const seed = hash(place.tile.x * 17 + place.tile.y * 9);
-  const wall = lamb(pastelWall(place.accentColor).getHex());
+  const wall = lamb(wallHex);
   g.userData.bodyMat = wall;
-  const roofCol = seed > 0.45 ? P.coral : P.teal;
-  const roof = lamb(roofCol);
-  const wide = 2.4 + seed * 0.4;
-  const deep = 2.15 + hash(place.id.length) * 0.25;
-  const bodyH = 1.55 + seed * 0.25;
-
-  const plinth = mesh(new THREE.BoxGeometry(wide + 0.22, 0.22, deep + 0.22), lamb(P.cream));
-  plinth.position.y = 0.11;
+  const roofMat = lamb(roofColor(seed));
+  const wide = 3.82 + seed * 0.12;
+  const deep = 3.42 + hash(seed * 9) * 0.18;
+  const floorH = 1.52;
+  const bodyH = floorH * storeys;
+  g.add(plinth(wide, deep));
   const body = mesh(new THREE.BoxGeometry(wide, bodyH, deep), wall);
-  body.position.y = 0.22 + bodyH / 2;
-  const roofMesh = mesh(new THREE.ConeGeometry(wide * 0.82, 1.85, 4), roof);
-  roofMesh.rotation.y = Math.PI / 4;
-  roofMesh.position.y = 0.22 + bodyH + 0.85;
-  const eave = mesh(new THREE.BoxGeometry(wide + 0.4, 0.08, deep + 0.4), roof);
-  eave.position.y = 0.22 + bodyH + 0.02;
-
-  const chimney = mesh(new THREE.BoxGeometry(0.34, 0.95, 0.34), lamb(P.peach));
-  chimney.position.set(wide * 0.28, 0.22 + bodyH + 1.15, -deep * 0.15);
-  const cap = mesh(new THREE.BoxGeometry(0.42, 0.1, 0.42), lamb(P.coralDeep));
-  cap.position.copy(chimney.position);
-  cap.position.y += 0.5;
-
-  const stoop = mesh(new THREE.BoxGeometry(0.9, 0.16, 0.42), lamb(P.cream));
-  stoop.position.set(0, 0.1, deep / 2 + 0.16);
-  const door = mesh(new THREE.BoxGeometry(0.42, 0.85, 0.08), lamb(P.navy));
-  door.position.set(0, 0.58, deep / 2 + 0.04);
-  const arch = mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.08, 10, 1, false, 0, Math.PI), lamb(P.navy));
-  arch.rotation.z = Math.PI / 2;
-  arch.rotation.y = Math.PI / 2;
-  arch.position.set(0, 1.02, deep / 2 + 0.04);
-
-  g.add(plinth, body, roofMesh, eave, chimney, cap, stoop, door, arch);
-  g.add(archWindow(-wide * 0.28, 1.05, deep / 2 + 0.02));
-  g.add(archWindow(wide * 0.28, 1.05, deep / 2 + 0.02));
-  g.add(archWindow(-wide * 0.2, 1.05, -deep / 2 - 0.02, true));
-
-  const box = mesh(new THREE.BoxGeometry(0.55, 0.22, 0.28), lamb(P.cream));
-  box.position.set(wide * 0.32, 0.28, deep / 2 + 0.2);
-  const flower = mesh(new THREE.BoxGeometry(0.18, 0.18, 0.18), lamb(P.flower));
-  flower.position.set(wide * 0.32, 0.48, deep / 2 + 0.2);
-  g.add(box, flower);
+  body.position.y = 0.3 + bodyH / 2;
+  g.add(body);
+  g.add(quoins(wide, deep, bodyH, 0.3, lamb(P.peach)));
+  for (let s = 1; s < storeys; s++) g.add(timber(wide, 0.3 + s * floorH, deep));
+  const roofY = 0.3 + bodyH;
+  g.add(pitchedRoof(wide, deep, 1.95, roofY, roofMat));
+  if (seed > 0.34) g.add(dormer(wide * 0.18, roofY + 0.42, deep * 0.18, wall, roofMat));
+  g.add(chimney(wide * 0.34, roofY + 1.55, -deep * 0.14));
+  const faceZ = deep / 2 + 0.05;
+  g.add(woodDoor(0, 0.92, faceZ + 0.02));
+  const steps = mesh(new THREE.BoxGeometry(1.2, 0.2, 0.5), lamb(P.cream));
+  steps.position.set(0, 0.12, faceZ + 0.22);
+  g.add(steps);
+  for (let s = 0; s < storeys; s++) {
+    const wy = 1.02 + s * floorH;
+    g.add(archWindow(-wide * 0.3, wy, faceZ));
+    g.add(archWindow(wide * 0.3, wy, faceZ));
+    if (storeys > 2 || s === 0) {
+      g.add(archWindow(-wide * 0.24, wy, -deep / 2 - 0.02, true));
+      g.add(archWindow(wide * 0.24, wy, -deep / 2 - 0.02, true));
+    }
+  }
+  g.add(flowerBox(wide * 0.4, 0.3, faceZ + 0.2));
+  g.add(pot(-wide * 0.42, 0.2, faceZ + 0.28, seed));
+  if (seed > 0.28) g.add(bannerAt(-wide * 0.46, 1.75, faceZ + 0.03, seed > 0.6 ? P.teal : P.banner));
   return g;
 }
 
@@ -101,121 +106,125 @@ function townHall(): THREE.Group {
   const g = new THREE.Group();
   const wall = lamb(P.tan);
   const roof = lamb(P.coral);
-  const base = mesh(new THREE.BoxGeometry(3.8, 2.1, 3.2), wall);
-  base.position.y = 1.15;
-  const plinth = mesh(new THREE.BoxGeometry(4.1, 0.28, 3.45), lamb(P.cream));
-  plinth.position.y = 0.14;
-  const roofSlab = mesh(new THREE.BoxGeometry(4.05, 0.16, 3.4), roof);
-  roofSlab.position.y = 2.28;
-  const tower = mesh(new THREE.BoxGeometry(1.45, 2.4, 1.45), lamb(P.peach));
-  tower.position.y = 3.35;
-  const towerRoof = mesh(new THREE.ConeGeometry(1.2, 1.35, 4), lamb(P.teal));
-  towerRoof.rotation.y = Math.PI / 4;
-  towerRoof.position.y = 5.2;
-  for (const [x, z] of [
-    [-0.55, -0.55],
-    [0.55, -0.55],
-    [-0.55, 0.55],
-    [0.55, 0.55],
-  ] as const) {
-    const merlon = mesh(new THREE.BoxGeometry(0.28, 0.32, 0.28), lamb(P.peach));
-    merlon.position.set(x, 4.58, z);
-    g.add(merlon);
+  const w = 4.55;
+  const d = 3.85;
+  g.add(plinth(w, d));
+  const base = mesh(new THREE.BoxGeometry(w, 3.55, d), wall);
+  base.position.y = 1.92;
+  g.add(base);
+  g.add(quoins(w, d, 3.55, 0.3));
+  g.add(timber(w, 1.75, d));
+  g.add(timber(w, 3.25, d));
+  g.add(pitchedRoof(w, d, 1.7, 3.7, roof));
+  const wing = mesh(new THREE.BoxGeometry(1.7, 2.6, 2.2), lamb(P.peach));
+  wing.position.set(-2.6, 1.5, 0.2);
+  g.add(wing);
+  const wingRoof = pitchedRoof(1.85, 2.35, 1.1, 2.8, lamb(P.teal));
+  wingRoof.position.set(-2.6, 0, 0.2);
+  g.add(wingRoof);
+  const tower = mesh(new THREE.BoxGeometry(1.85, 4.1, 1.85), lamb(P.peach));
+  tower.position.set(0, 5.35, 0);
+  g.add(tower);
+  const band = mesh(new THREE.BoxGeometry(2.05, 0.16, 2.05), lamb(P.cream));
+  band.position.set(0, 6.9, 0);
+  g.add(band);
+  g.add(merlons(7.35, 0.85, lamb(P.peach), 0.42));
+  g.add(pitchedRoof(2.05, 2.05, 1.2, 7.55, lamb(P.teal)));
+  g.add(woodDoor(0, 1.05, d / 2 + 0.05, 0.78, 1.5));
+  const steps = mesh(new THREE.BoxGeometry(2.6, 0.24, 1.0), lamb(P.cream));
+  steps.position.set(0, 0.14, d / 2 + 0.45);
+  g.add(steps);
+  g.add(bannerAt(1.85, 2.4, d / 2 + 0.05, P.banner));
+  g.add(bannerAt(-1.85, 2.4, d / 2 + 0.05, P.teal));
+  for (const x of [-1.4, 1.4]) {
+    g.add(archWindow(x, 1.4, d / 2 + 0.04, false, 0.46, 0.75));
+    g.add(archWindow(x, 2.85, d / 2 + 0.04, false, 0.46, 0.7));
   }
-  const steps = mesh(new THREE.BoxGeometry(2.2, 0.2, 0.85), lamb(P.cream));
-  steps.position.set(0, 0.12, 1.95);
-  const door = mesh(new THREE.BoxGeometry(0.7, 1.2, 0.1), lamb(P.navy));
-  door.position.set(0, 0.9, 1.65);
-  const arch = mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.1, 12, 1, false, 0, Math.PI), lamb(P.navy));
-  arch.rotation.z = Math.PI / 2;
-  arch.rotation.y = Math.PI / 2;
-  arch.position.set(0, 1.5, 1.65);
-  const banner = mesh(new THREE.BoxGeometry(0.55, 1.1, 0.04), lamb(P.banner));
-  banner.position.set(1.55, 1.8, 1.64);
-  const pole = mesh(new THREE.BoxGeometry(0.06, 1.4, 0.06), lamb(P.wood));
-  pole.position.set(1.55, 1.7, 1.62);
-  g.add(base, plinth, roofSlab, tower, towerRoof, steps, door, arch, banner, pole);
-  g.add(archWindow(-1.15, 1.35, 1.64, false, 0.38, 0.55));
-  g.add(archWindow(1.15, 1.35, 1.64, false, 0.38, 0.55));
-  g.add(archWindow(-1.2, 1.35, -1.64, true, 0.38, 0.55));
-  g.add(archWindow(1.2, 1.35, -1.64, true, 0.38, 0.55));
+  g.add(archWindow(0, 2.85, d / 2 + 0.04, false, 0.5, 0.7));
   return g;
 }
 
 function library(): THREE.Group {
   const g = new THREE.Group();
-  const body = mesh(new THREE.BoxGeometry(3.3, 2.35, 2.6), lamb(P.peach));
-  body.position.y = 1.28;
-  const base = mesh(new THREE.BoxGeometry(3.5, 0.28, 2.8), lamb(P.cream));
-  base.position.y = 0.14;
-  const roof = mesh(new THREE.ConeGeometry(2.35, 1.7, 4), lamb(P.teal));
-  roof.rotation.y = Math.PI / 4;
-  roof.position.y = 3.2;
-  const door = mesh(new THREE.BoxGeometry(0.58, 1.15, 0.08), lamb(P.navy));
-  door.position.set(0, 0.82, 1.34);
-  const sign = mesh(new THREE.BoxGeometry(1.35, 0.32, 0.08), lamb(P.coral));
-  sign.position.set(0, 2.15, 1.36);
-  const steps = mesh(new THREE.BoxGeometry(1.5, 0.16, 0.5), lamb(P.cream));
-  steps.position.set(0, 0.1, 1.6);
-  g.add(body, base, roof, door, sign, steps);
-  g.add(archWindow(-1.05, 1.25, 1.34, false, 0.36, 0.7));
-  g.add(archWindow(1.05, 1.25, 1.34, false, 0.36, 0.7));
-  g.add(archWindow(-1.05, 1.25, -1.34, true, 0.36, 0.7));
-  g.add(archWindow(1.05, 1.25, -1.34, true, 0.36, 0.7));
+  const wall = lamb(P.peach);
+  const w = 4.15;
+  const d = 3.55;
+  g.add(plinth(w, d));
+  const body = mesh(new THREE.BoxGeometry(w, 3.7, d), wall);
+  body.position.y = 2.0;
+  g.add(body);
+  g.add(quoins(w, d, 3.7, 0.3));
+  g.add(timber(w, 1.95, d));
+  g.add(pitchedRoof(w, d, 1.85, 3.85, lamb(P.teal)));
+  g.add(woodDoor(0, 1.0, d / 2 + 0.05, 0.66, 1.32));
+  const sign = mesh(new THREE.BoxGeometry(1.7, 0.42, 0.1), lamb(P.coral));
+  sign.position.set(0, 2.7, d / 2 + 0.08);
+  g.add(sign);
+  g.add(archWindow(-1.25, 1.35, d / 2 + 0.04, false, 0.42, 0.9));
+  g.add(archWindow(1.25, 1.35, d / 2 + 0.04, false, 0.42, 0.9));
+  g.add(archWindow(-1.25, 2.7, d / 2 + 0.04, false, 0.42, 0.58));
+  g.add(archWindow(1.25, 2.7, d / 2 + 0.04, false, 0.42, 0.58));
+  g.add(chimney(w * 0.32, 5.1, -0.25));
+  g.add(bannerAt(-1.85, 2.15, d / 2 + 0.05, P.teal));
+  g.add(dormer(0.8, 4.35, 0.2, wall, lamb(P.teal)));
   return g;
 }
 
 function cafe(): THREE.Group {
   const g = new THREE.Group();
-  const body = mesh(new THREE.BoxGeometry(2.85, 1.7, 2.4), lamb(P.tan));
-  body.position.y = 0.98;
-  const base = mesh(new THREE.BoxGeometry(3.0, 0.18, 2.55), lamb(P.cream));
-  base.position.y = 0.09;
-  const roof = mesh(new THREE.ConeGeometry(2.05, 1.35, 4), lamb(P.coral));
-  roof.rotation.y = Math.PI / 4;
-  roof.position.y = 2.45;
-  const awning = mesh(new THREE.BoxGeometry(2.5, 0.08, 1.05), lamb(P.coralDeep));
-  awning.position.set(0, 1.48, 1.5);
-  awning.rotation.x = -0.32;
-  const stripe = mesh(new THREE.BoxGeometry(2.5, 0.03, 1.05), lamb(P.cream));
-  stripe.position.set(0, 1.52, 1.5);
-  stripe.rotation.x = -0.32;
-  const door = mesh(new THREE.BoxGeometry(0.48, 0.95, 0.08), lamb(P.navy));
-  door.position.set(-0.7, 0.64, 1.24);
-  const sign = mesh(new THREE.BoxGeometry(1.2, 0.32, 0.08), lamb(P.teal));
-  sign.position.set(0, 1.95, 1.05);
-  g.add(body, base, roof, awning, stripe, door, sign);
-  g.add(archWindow(0.55, 1.05, 1.24, false, 0.62, 0.55));
-  const table = mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.08, 10), lamb(P.wood));
-  table.position.set(-1.7, 0.52, 1.5);
-  const leg = mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.48, 8), lamb(P.wood));
-  leg.position.set(-1.7, 0.26, 1.5);
-  const chair = mesh(new THREE.BoxGeometry(0.3, 0.08, 0.3), lamb(P.teal));
-  chair.position.set(-2.08, 0.38, 1.5);
-  const planter = mesh(new THREE.BoxGeometry(0.42, 0.28, 0.42), lamb(P.cream));
-  planter.position.set(1.65, 0.18, 1.45);
-  const bloom = mesh(new THREE.BoxGeometry(0.28, 0.22, 0.28), lamb(P.flower));
-  bloom.position.set(1.65, 0.42, 1.45);
-  g.add(table, leg, chair, planter, bloom);
+  const wall = lamb(P.tan);
+  const w = 3.85;
+  const d = 3.35;
+  g.add(plinth(w, d));
+  const body = mesh(new THREE.BoxGeometry(w, 2.85, d), wall);
+  body.position.y = 1.58;
+  g.add(body);
+  g.add(quoins(w, d, 2.85, 0.3));
+  g.add(timber(w, 1.65, d));
+  g.add(pitchedRoof(w, d, 1.75, 3.0, lamb(P.coral)));
+  const awning = mesh(new THREE.BoxGeometry(3.35, 0.12, 1.25), lamb(P.coralDeep));
+  awning.position.set(0, 1.95, d / 2 + 0.5);
+  awning.rotation.x = -0.28;
+  const stripe = mesh(new THREE.BoxGeometry(3.35, 0.05, 1.25), lamb(P.cream));
+  stripe.position.copy(awning.position);
+  stripe.position.y += 0.06;
+  stripe.rotation.x = -0.28;
+  g.add(awning, stripe);
+  g.add(woodDoor(-0.75, 0.9, d / 2 + 0.05));
+  g.add(archWindow(0.7, 1.3, d / 2 + 0.04, false, 0.72, 0.7));
+  g.add(archWindow(-0.75, 2.3, d / 2 + 0.04, false, 0.42, 0.48));
+  g.add(archWindow(0.7, 2.3, d / 2 + 0.04, false, 0.42, 0.48));
+  const table = mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.08, 10), lamb(P.wood));
+  table.position.set(-1.9, 0.54, d / 2 + 0.58);
+  g.add(table);
+  g.add(flowerBox(1.45, 0.28, d / 2 + 0.24));
+  g.add(pot(-1.55, 0.18, d / 2 + 0.55, 0.2));
+  g.add(dormer(0.4, 3.45, 0.15, wall, lamb(P.coral)));
   return g;
 }
 
 function workshop(): THREE.Group {
   const g = new THREE.Group();
-  const body = mesh(new THREE.BoxGeometry(3.35, 1.95, 2.7), lamb(P.peach));
-  body.position.y = 1.08;
-  const roof = mesh(new THREE.ConeGeometry(2.45, 1.45, 4), lamb(P.tealDeep));
-  roof.rotation.y = Math.PI / 4;
-  roof.position.y = 2.7;
-  const door = mesh(new THREE.BoxGeometry(1.2, 1.25, 0.08), lamb(P.wood));
-  door.position.set(0, 0.75, 1.39);
-  const stripe = mesh(new THREE.BoxGeometry(1.2, 0.12, 0.05), lamb(P.coral));
-  stripe.position.set(0, 1.32, 1.44);
-  const stack = mesh(new THREE.BoxGeometry(0.28, 1.2, 0.28), lamb(P.tan));
-  stack.position.set(1.1, 2.85, -0.45);
-  const pallet = mesh(new THREE.BoxGeometry(0.85, 0.12, 0.65), lamb(P.wood));
-  pallet.position.set(1.8, 0.1, 1.15);
-  g.add(body, roof, door, stripe, stack, pallet);
+  const wall = lamb(P.peach);
+  const w = 4.1;
+  const d = 3.45;
+  g.add(plinth(w, d));
+  const body = mesh(new THREE.BoxGeometry(w, 3.1, d), wall);
+  body.position.y = 1.7;
+  g.add(body);
+  g.add(quoins(w, d, 3.1, 0.3));
+  g.add(timber(w, 1.7, d));
+  g.add(pitchedRoof(w, d, 1.55, 3.25, lamb(P.tealDeep)));
+  const door = mesh(new THREE.BoxGeometry(1.45, 1.55, 0.1), lamb(P.wood));
+  door.position.set(0, 0.95, d / 2 + 0.05);
+  g.add(door);
+  const stripe = mesh(new THREE.BoxGeometry(1.45, 0.14, 0.06), lamb(P.coral));
+  stripe.position.set(0, 1.65, d / 2 + 0.1);
+  g.add(stripe);
+  g.add(archWindow(-1.35, 2.35, d / 2 + 0.04, false, 0.4, 0.5));
+  g.add(archWindow(1.35, 2.35, d / 2 + 0.04, false, 0.4, 0.5));
+  g.add(chimney(1.3, 4.45, -0.4));
+  g.add(bannerAt(-1.9, 2.0, d / 2 + 0.05, P.coral));
   return g;
 }
 
@@ -223,61 +232,43 @@ function parkExtras(): THREE.Group {
   const g = new THREE.Group();
   const wood = lamb(P.wood);
   for (const [x, z, rot] of [
-    [-2.5, 0.3, 0],
-    [2.5, -0.2, 0],
-    [0.15, -2.5, Math.PI / 2],
+    [-2.9, 0.5, 0],
+    [2.9, -0.15, 0],
+    [0.25, -2.9, Math.PI / 2],
   ] as const) {
-    const seat = mesh(new THREE.BoxGeometry(1.45, 0.12, 0.4), wood);
-    seat.position.set(x, 0.4, z);
+    const seat = mesh(new THREE.BoxGeometry(1.65, 0.14, 0.45), wood);
+    seat.position.set(x, 0.44, z);
     seat.rotation.y = rot;
-    const back = mesh(new THREE.BoxGeometry(1.45, 0.38, 0.08), wood);
-    back.position.set(x, 0.64, z + (rot ? 0 : -0.16));
+    const back = mesh(new THREE.BoxGeometry(1.65, 0.44, 0.09), wood);
+    back.position.set(x, 0.7, z + (rot ? 0 : -0.18));
     back.rotation.y = rot;
     g.add(seat, back);
   }
-  const bed = mesh(new THREE.BoxGeometry(1.1, 0.22, 0.7), lamb(P.cream));
-  bed.position.set(-2.1, 0.14, 2.1);
-  const red = mesh(new THREE.BoxGeometry(0.7, 0.2, 0.4), lamb(P.flower));
-  red.position.set(-2.1, 0.32, 2.1);
-  g.add(bed, red);
+  g.add(flowerBox(-2.3, 0.16, 2.35));
+  g.add(flowerBox(2.15, 0.16, 2.05));
+  g.add(pot(-1.4, 0.14, 2.4, 0.3));
+  g.add(pot(1.2, 0.14, 2.2, 0.8));
   return g;
 }
 
-function archWindow(x: number, y: number, z: number, flip = false, w = 0.4, h = 0.48): THREE.Group {
-  const g = new THREE.Group();
-  const zOff = flip ? -0.03 : 0.03;
-  const frame = mesh(new THREE.BoxGeometry(w + 0.1, h + 0.1, 0.06), trim);
-  frame.position.set(x, y, z + zOff);
-  const pane = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.04), windowNight);
-  pane.position.set(x, y, z + zOff * 1.5);
-  const cap = mesh(new THREE.CylinderGeometry(w / 2 + 0.04, w / 2 + 0.04, 0.06, 10, 1, false, 0, Math.PI), trim);
-  cap.rotation.z = Math.PI / 2;
-  cap.rotation.y = flip ? -Math.PI / 2 : Math.PI / 2;
-  cap.position.set(x, y + h / 2 + 0.02, z + zOff);
-  g.add(frame, pane, cap);
-  return g;
-}
-
-function mesh(geo: THREE.BufferGeometry, material: THREE.Material): THREE.Mesh {
-  const m = new THREE.Mesh(geo, material);
-  m.castShadow = true;
-  m.receiveShadow = true;
-  return m;
+export function faceRoad(map: TownMap, tx: number, ty: number): number {
+  const paved = (x: number, y: number) => {
+    const t = terrainAt(map, x, y);
+    return t === "road" || t === "plaza";
+  };
+  if (paved(tx, ty + 1)) return 0;
+  if (paved(tx, ty - 1)) return Math.PI;
+  if (paved(tx + 1, ty)) return -Math.PI / 2;
+  if (paved(tx - 1, ty)) return Math.PI / 2;
+  return 0;
 }
 
 function tagMeshes(root: THREE.Object3D, id: string): void {
   const bodyMat = root.userData.bodyMat;
   root.traverse((obj) => {
-    if ((obj as THREE.Mesh).isMesh) {
-      obj.userData = { type: "place", id };
-    }
+    if ((obj as THREE.Mesh).isMesh) obj.userData = { type: "place", id };
   });
   root.userData.bodyMat = bodyMat;
-}
-
-function hash(n: number): number {
-  const s = Math.sin(n * 12.9898) * 43758.5453;
-  return s - Math.floor(s);
 }
 
 export function houseBodyMaterial(root: THREE.Object3D): THREE.MeshLambertMaterial | null {

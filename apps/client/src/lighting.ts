@@ -9,13 +9,13 @@ export class DayNight {
   readonly ambient: THREE.AmbientLight;
 
   constructor(scene: THREE.Scene) {
-    this.hemi = new THREE.HemisphereLight(0xfff4e4, 0xb8d4a8, 0.95);
+    this.hemi = new THREE.HemisphereLight(0xfff0d8, 0x9bb888, 1.02);
     scene.add(this.hemi);
 
-    this.ambient = new THREE.AmbientLight(0xfff6ea, 0.55);
+    this.ambient = new THREE.AmbientLight(0xfff1dc, 0.48);
     scene.add(this.ambient);
 
-    this.sun = new THREE.DirectionalLight(0xfff0d4, 1.15);
+    this.sun = new THREE.DirectionalLight(0xffe0a8, 1.32);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.camera.near = 1;
@@ -27,7 +27,7 @@ export class DayNight {
     this.sun.shadow.camera.bottom = -e;
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.05;
-    this.sun.shadow.radius = 3;
+    this.sun.shadow.radius = 4.5;
     scene.add(this.sun);
     scene.add(this.sun.target);
 
@@ -41,7 +41,7 @@ export class DayNight {
     const h = hour + minute / 60;
     const sky = skyColor(h);
     scene.background = new THREE.Color(sky);
-    scene.fog = new THREE.Fog(sky, 160, 340);
+    scene.fog = new THREE.Fog(sky, 130, 300);
 
     const dayFactor = clamp01(Math.sin(((h - 5.5) / 13.5) * Math.PI));
     const night = h < 5.5 || h > 20.2 ? 1 : h < 7 ? (7 - h) / 1.5 : h > 18.5 ? (h - 18.5) / 1.7 : 0;
@@ -52,14 +52,14 @@ export class DayNight {
     this.moon.intensity = 0.18 + night * 0.32;
 
     const az = (h / 24) * Math.PI * 2 - Math.PI / 2;
-    const elevDeg = h < 6.5 || h > 19.5 ? -4 : 28 + dayFactor * 28;
+    const elevDeg = h < 6.5 || h > 19.5 ? -4 : 12 + dayFactor * 18;
     const elev = THREE.MathUtils.degToRad(elevDeg);
     const r = 78;
     this.sun.position.set(38 + Math.cos(az) * r, 12 + Math.sin(elev) * 58, 38 + Math.sin(az) * r);
     this.sun.target.position.set(38, 0, 38);
     this.moon.position.set(38 - Math.cos(az) * r, 36, 38 - Math.sin(az) * r);
 
-    this.sun.color.set(h < 8 || h > 17 ? 0xffd0a0 : 0xfff2dc);
+    this.sun.color.set(h < 8 || h > 17 ? 0xffb070 : 0xffe2b0);
     return { phase: phaseName(h), sky };
   }
 }

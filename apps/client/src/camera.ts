@@ -1,17 +1,17 @@
 import * as THREE from "three";
 
-const ELEVATION = THREE.MathUtils.degToRad(54);
+const ELEVATION = THREE.MathUtils.degToRad(38);
 const START_AZIMUTH = THREE.MathUtils.degToRad(45);
 
 export class IsoCamera {
   readonly camera: THREE.PerspectiveCamera;
   readonly target = new THREE.Vector3(38, 0, 38);
   azimuth = START_AZIMUTH;
-  distance = 98;
+  distance = 84;
   private rotatingTo: number | null = null;
 
   constructor(aspect: number) {
-    this.camera = new THREE.PerspectiveCamera(42, aspect, 0.4, 520);
+    this.camera = new THREE.PerspectiveCamera(32, aspect, 0.4, 520);
     this.apply();
   }
 
@@ -21,7 +21,7 @@ export class IsoCamera {
   }
 
   zoom(delta: number): void {
-    this.distance = THREE.MathUtils.clamp(this.distance * (1 + delta), 24, 150);
+    this.distance = THREE.MathUtils.clamp(this.distance * (1 + delta), 22, 130);
   }
 
   rotateStep(dir: 1 | -1): void {
@@ -33,7 +33,7 @@ export class IsoCamera {
   reset(): void {
     this.azimuth = START_AZIMUTH;
     this.rotatingTo = null;
-    this.distance = 98;
+    this.distance = 84;
     this.target.set(38, 0, 38);
   }
 

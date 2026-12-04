@@ -39,10 +39,10 @@ export interface Atlas {
 
 export function makeAtlas(): Atlas {
   return {
-    grass: wrap(solid(256, "#8fd45c", "#7bc44e"), 6),
+    grass: wrap(solid(256, "#5f8c3c", "#4e7a32"), 5),
     dirt: wrap(solid(128, "#e8c49a", "#d2ae86"), 4),
-    asphalt: wrap(cobble(), 8),
-    concrete: wrap(cobble(), 6),
+    asphalt: wrap(cobble(), 6),
+    concrete: wrap(cobble(), 5),
     brick: wrap(solid(64, "#e8c49a", "#efd2b0"), 2),
     plaster: wrap(solid(64, "#f3d5b8", "#ead0b4"), 2),
     roof: wrap(solid(64, "#e07a7a", "#d45b6a"), 2),
@@ -67,18 +67,43 @@ function solid(size: number, a: string, b: string): THREE.CanvasTexture {
 
 function cobble(): THREE.CanvasTexture {
   const { c, ctx } = canvas(256);
-  ctx.fillStyle = "#e9eef4";
+  ctx.fillStyle = "#8d959e";
   ctx.fillRect(0, 0, 256, 256);
-  ctx.strokeStyle = "rgba(190, 202, 214, 0.55)";
-  ctx.lineWidth = 2;
-  const s = 32;
-  for (let y = 0; y < 8; y++) {
-    for (let x = 0; x < 8; x++) {
-      const ox = y % 2 ? s / 2 : 0;
-      ctx.strokeRect(x * s + ox + 1, y * s + 1, s - 3, s - 3);
+  const cols = 7;
+  const rows = 7;
+  const bw = 256 / cols;
+  const bh = 256 / rows;
+  for (let y = 0; y < rows; y++) {
+    const ox = y % 2 ? bw * 0.48 : 0;
+    for (let x = -1; x < cols + 1; x++) {
+      const n = hash(x * 11 + y * 17);
+      const n2 = hash(x * 3.1 + y * 9.7);
+      const r = 188 + n * 48;
+      const g = 192 + n2 * 40;
+      const b = 198 + n * 32;
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      const px = x * bw + ox + 2;
+      const py = y * bh + 2;
+      const w = bw - 5 - n * 5;
+      const h = bh - 5 - n2 * 6;
+      roundRect(ctx, px, py, w, h, 5);
+      ctx.fill();
+      ctx.fillStyle = n > 0.55 ? "rgba(255,255,255,0.22)" : "rgba(70,78,86,0.18)";
+      roundRect(ctx, px + 3, py + 3, w * 0.42, h * 0.32, 3);
+      ctx.fill();
     }
   }
   return new THREE.CanvasTexture(c);
+}
+
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
 }
 
 function wood(): THREE.CanvasTexture {

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { TILE_SIZE, type Resident } from "@neuralis/shared";
 import { P, lamb } from "./palette.js";
 
-const RING_GEO = new THREE.RingGeometry(0.5, 0.68, 20);
+const RING_GEO = new THREE.RingGeometry(0.55, 0.78, 20);
 const RING_MAT = new THREE.MeshBasicMaterial({
   color: 0xfff2a8,
   transparent: true,
@@ -23,32 +23,36 @@ export function createCharacter(resident: Resident): THREE.Group {
   const hair = lamb(P.purple);
 
   const hips = new THREE.Group();
-  hips.position.y = 0.42;
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.55, 0.36), cloth);
-  torso.position.y = 0.32;
+  hips.position.y = 0.4;
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.52, 0.4), cloth);
+  torso.position.y = 0.3;
   torso.castShadow = true;
   hips.add(torso);
 
   const headG = new THREE.Group();
-  headG.position.y = 1.18;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), skin);
+  headG.position.y = 1.22;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 12), skin);
   head.castShadow = true;
-  const hat = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8, 0, Math.PI * 2, 0, Math.PI / 1.8), hair);
-  hat.position.y = 0.06;
-  const blushL = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 6), lamb(0xf2a0a0));
-  blushL.position.set(-0.12, -0.04, 0.22);
+  const hat = new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 8, 0, Math.PI * 2, 0, Math.PI / 1.8), hair);
+  hat.position.y = 0.08;
+  const blushL = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 6), lamb(0xf2a0a0));
+  blushL.position.set(-0.14, -0.05, 0.26);
   const blushR = blushL.clone();
-  blushR.position.x = 0.12;
-  headG.add(head, hat, blushL, blushR);
+  blushR.position.x = 0.14;
+  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), lamb(P.navy));
+  eyeL.position.set(-0.1, 0.04, 0.3);
+  const eyeR = eyeL.clone();
+  eyeR.position.x = 0.1;
+  headG.add(head, hat, blushL, blushR, eyeL, eyeR);
 
-  const lArm = limb(cloth, 0.1, 0.34, -0.32, 0.95);
-  const rArm = limb(cloth, 0.1, 0.34, 0.32, 0.95);
-  const lLeg = limb(cloth, 0.11, 0.36, -0.14, 0.42);
-  const rLeg = limb(cloth, 0.11, 0.36, 0.14, 0.42);
-  const lBoot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.2), shoe);
-  lBoot.position.set(-0.14, 0.06, 0.04);
+  const lArm = limb(cloth, 0.11, 0.32, -0.36, 0.92);
+  const rArm = limb(cloth, 0.11, 0.32, 0.36, 0.92);
+  const lLeg = limb(cloth, 0.12, 0.34, -0.16, 0.4);
+  const rLeg = limb(cloth, 0.12, 0.34, 0.16, 0.4);
+  const lBoot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.22), shoe);
+  lBoot.position.set(-0.16, 0.07, 0.04);
   const rBoot = lBoot.clone();
-  rBoot.position.x = 0.14;
+  rBoot.position.x = 0.16;
 
   const shadow = new THREE.Mesh(
     new THREE.CircleGeometry(0.38, 12),
@@ -64,13 +68,14 @@ export function createCharacter(resident: Resident): THREE.Group {
   ring.userData.ring = true;
 
   const barBg = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.08), BAR_BG);
-  barBg.position.set(0, 1.72, 0);
+  barBg.position.set(0, 1.85, 0);
   const barFg = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.05), BAR_FG.clone());
-  barFg.position.set(0, 1.72, 0.01);
+  barFg.position.set(0, 1.85, 0.01);
   barBg.userData.bar = true;
   barFg.userData.barFill = true;
 
   g.add(shadow, ring, hips, headG, lArm, rArm, lLeg, rLeg, lBoot, rBoot, barBg, barFg);
+  g.scale.setScalar(1.72);
   g.userData.lArm = lArm;
   g.userData.rArm = rArm;
   g.userData.lLeg = lLeg;
