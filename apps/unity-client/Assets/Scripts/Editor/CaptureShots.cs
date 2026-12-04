@@ -82,7 +82,7 @@ namespace Neuralis.Editor
 
             app.Clock.Apply(21 * 60f + 20f);
             app.Town.SetNightWindows(true);
-            iso.SetView(new Vector3(38f, 1.05f, 49f), -90f * Mathf.Deg2Rad, 23.5f, 15.5f);
+            iso.SetView(new Vector3(38f, 1.2f, 48f), -90f * Mathf.Deg2Rad, 24.5f, 13.5f);
             Write(iso, Path.Combine(dir, "night.png"));
 
             Debug.Log("CaptureShots wrote " + dir);
@@ -130,7 +130,7 @@ namespace Neuralis.Editor
                 new Vec2 { x = 10.55f, y = 10.4f },
                 new Vec2 { x = 8.9f, y = 11.15f },
             };
-            var headings = new[] { 0.08f, -0.4f, 1.15f, 2.4f, 0.35f };
+            var headings = new[] { 3.12f, 2.95f, 3.35f, 2.75f, 3.05f };
             var i = 0;
             foreach (var r in world.residents)
             {

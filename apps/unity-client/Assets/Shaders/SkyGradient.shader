@@ -32,9 +32,8 @@ Shader "Neuralis/SkyGradient"
             v2f vert(float4 vertex : POSITION)
             {
                 v2f o;
-                float3 t0 = mul((float3x3)unity_ObjectToWorld, vertex.xyz);
-                o.pos = UnityWorldToClipPos(t0);
-                o.dir = t0;
+                o.pos = UnityObjectToClipPos(vertex);
+                o.dir = vertex.xyz;
                 return o;
             }
 
@@ -69,20 +68,23 @@ Shader "Neuralis/SkyGradient"
 
             float stars(float3 d)
             {
-                if (d.y < 0.08) return 0;
-                float2 p = d.xz / max(d.y, 0.18);
+                // Iso FOV 32° looking ~13° down: sky is a thin band around the horizon.
+                if (d.y < -0.01 || d.y > 0.08) return 0;
+                float2 p = float2(d.x, d.y) * 28.0;
                 float s = 0;
-                s += pow(saturate(1.0 - length(p - float2(-1.35, 0.55)) / 0.045), 6.0);
-                s += pow(saturate(1.0 - length(p - float2(-0.40, 1.10)) / 0.032), 6.0);
-                s += pow(saturate(1.0 - length(p - float2( 0.85, 0.72)) / 0.038), 6.0);
-                s += pow(saturate(1.0 - length(p - float2( 1.55, 1.25)) / 0.028), 6.0);
-                s += pow(saturate(1.0 - length(p - float2(-2.10, 1.05)) / 0.030), 6.0);
-                s += pow(saturate(1.0 - length(p - float2( 0.15, 1.60)) / 0.022), 6.0);
-                s += pow(saturate(1.0 - length(p - float2( 2.20, 0.48)) / 0.026), 6.0);
-                float2 g = floor(p * 14.0);
-                float n = hash21(g + 9.1);
-                s += step(0.93, n) * pow(n, 8.0) * 0.55;
-                return saturate(s) * saturate(d.y * 1.5);
+                s += pow(saturate(1.0 - length(p - float2(-5.6, 0.85)) / 0.055), 6.0);
+                s += pow(saturate(1.0 - length(p - float2(-3.8, 1.15)) / 0.045), 6.0);
+                s += pow(saturate(1.0 - length(p - float2(-2.1, 0.55)) / 0.050), 6.0);
+                s += pow(saturate(1.0 - length(p - float2(-0.6, 1.35)) / 0.042), 6.0);
+                s += pow(saturate(1.0 - length(p - float2( 0.9, 0.70)) / 0.048), 6.0);
+                s += pow(saturate(1.0 - length(p - float2( 2.4, 1.20)) / 0.040), 6.0);
+                s += pow(saturate(1.0 - length(p - float2( 4.1, 0.50)) / 0.045), 6.0);
+                s += pow(saturate(1.0 - length(p - float2( 5.8, 1.05)) / 0.050), 6.0);
+                s += pow(saturate(1.0 - length(p - float2(-4.8, 0.30)) / 0.038), 6.0);
+                s += pow(saturate(1.0 - length(p - float2( 1.7, 0.25)) / 0.035), 6.0);
+                s += pow(saturate(1.0 - length(p - float2(-1.2, 0.95)) / 0.036), 6.0);
+                s += pow(saturate(1.0 - length(p - float2( 3.3, 0.80)) / 0.040), 6.0);
+                return saturate(s);
             }
 
             half4 frag(v2f i) : SV_Target
@@ -102,10 +104,10 @@ Shader "Neuralis/SkyGradient"
                 col = lerp(col, cloudCol, cl * 0.55);
 
                 float st = stars(d) * night;
-                col += st * float3(1.15, 1.18, 1.25);
-                float md = saturate(dot(d, normalize(float3(-0.28, 0.78, -0.42))));
-                col += pow(md, 220.0) * night * 1.6 * float3(0.92, 0.95, 1.0);
-                col += pow(md, 18.0) * night * 0.12 * float3(0.55, 0.65, 0.95);
+                col += st * float3(1.18, 1.20, 1.32);
+                float md = saturate(dot(d, normalize(float3(0.22, 0.04, 0.97))));
+                col += pow(md, 420.0) * night * 0.7 * float3(0.92, 0.94, 1.0);
+                col += pow(md, 28.0) * night * 0.05 * float3(0.55, 0.62, 0.82);
 
                 return half4(col * _Exposure, 1);
             }

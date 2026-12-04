@@ -162,9 +162,9 @@ namespace Neuralis
             volume.priority = 20f;
             var profile = ScriptableObject.CreateInstance<VolumeProfile>();
             var bloom = profile.Add<Bloom>(true);
-            bloom.intensity.Override(0.38f);
-            bloom.threshold.Override(0.82f);
-            bloom.scatter.Override(0.62f);
+            bloom.intensity.Override(0.16f);
+            bloom.threshold.Override(0.95f);
+            bloom.scatter.Override(0.45f);
             var tone = profile.Add<Tonemapping>(true);
             tone.mode.Override(TonemappingMode.ACES);
             var color = profile.Add<ColorAdjustments>(true);

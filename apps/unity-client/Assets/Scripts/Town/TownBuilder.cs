@@ -40,6 +40,9 @@ namespace Neuralis
         bool _wired;
         readonly Dictionary<string, Transform> _places = new();
         readonly List<Light> _lamps = new();
+        readonly List<(Renderer renderer, Material day)> _dayRoofs = new();
+        bool _roofsCached;
+        Transform _stars;
         Material _cobbleMat;
         Material _grassMat;
 
@@ -76,8 +79,8 @@ namespace Neuralis
         {
             if (_root == null) return;
             var glow = night ? VillageLook.WindowNight : VillageLook.WindowGlass;
-            var paneGlow = VillageLook.Emissive(VillageLook.WindowNight, 14f);
-            var lampGlow = VillageLook.Emissive(new Color(1f, 0.86f, 0.48f), 16f);
+            var paneGlow = VillageLook.Emissive(new Color(1f, 0.86f, 0.45f), 3.4f);
+            var lampGlow = VillageLook.Emissive(new Color(1f, 0.90f, 0.62f), 4.2f);
             foreach (var r in _root.GetComponentsInChildren<Renderer>(true))
             {
                 var n = r.name.ToLowerInvariant();
@@ -98,16 +101,16 @@ namespace Neuralis
                 if (t.name == "Cloud") t.gameObject.SetActive(false);
                 if (t.name == "LampPool") t.gameObject.SetActive(night);
             }
-            var i = 0;
+            if (_stars != null) _stars.gameObject.SetActive(night);
+            TintRoofs(night);
             foreach (var l in _lamps)
             {
                 if (l == null) continue;
                 l.enabled = night;
-                l.intensity = night ? 22f : 0f;
-                l.range = night ? 16f : 8f;
-                l.color = new Color(1f, 0.72f, 0.38f);
-                l.shadows = night && i < 2 ? LightShadows.Soft : LightShadows.None;
-                i++;
+                l.intensity = night ? 2.6f : 0f;
+                l.range = night ? 5.0f : 6f;
+                l.color = new Color(1f, 0.91f, 0.70f);
+                l.shadows = LightShadows.None;
             }
             foreach (var place in _places.Values)
             {
@@ -222,6 +225,51 @@ namespace Neuralis
 
             var gatePos = TownCoords.TileWorld(9, 15);
             StylizedKit.GateArch(_root, gatePos, Quaternion.identity);
+            ScatterStars();
+        }
+
+        void TintRoofs(bool night)
+        {
+            if (_root == null) return;
+            if (!_roofsCached)
+            {
+                _dayRoofs.Clear();
+                foreach (var r in _root.GetComponentsInChildren<Renderer>(true))
+                {
+                    var n = r.name.ToLowerInvariant();
+                    if (!(n.Contains("roof") || n == "ridge" || n.Contains("awning") || n.Contains("thatch") || n.Contains("shingle")))
+                        continue;
+                    _dayRoofs.Add((r, r.sharedMaterial));
+                }
+                _roofsCached = true;
+            }
+
+            foreach (var (r, day) in _dayRoofs)
+            {
+                if (r == null) continue;
+                if (!night)
+                {
+                    r.sharedMaterial = day;
+                    continue;
+                }
+
+                var src = day != null && day.HasProperty("_BaseColor") ? day.GetColor("_BaseColor") : (day != null ? day.color : VillageLook.RoofCoral);
+                var lum = src.r * 0.3f + src.g * 0.5f + src.b * 0.2f;
+                var cool = new Color(lum * 0.82f + 0.05f, lum * 0.84f + 0.06f, lum * 0.88f + 0.08f, 1f);
+                var nightCol = Color.Lerp(src, cool, 0.74f) * 0.72f;
+                nightCol.a = 1f;
+                r.sharedMaterial = VillageLook.Flat(nightCol, 0.04f);
+            }
+        }
+
+        void ScatterStars()
+        {
+            if (_stars != null) return;
+            var root = new GameObject("Stars");
+            _stars = root.transform;
+            _stars.SetParent(_root, false);
+            // Skybox shader draws the stars; world spheres fought the iso frustum.
+            _stars.gameObject.SetActive(false);
         }
 
         void DressStreetFillers()

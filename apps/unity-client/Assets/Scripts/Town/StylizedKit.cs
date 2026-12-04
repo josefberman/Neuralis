@@ -230,7 +230,7 @@ namespace Neuralis
                 VillageLook.NoShadow(drop);
             }
 
-            VillageLook.NoShadow(CubeTree(root.transform, new Vector3(0f, 1.18f, 0f), 0.42f));
+            VillageLook.NoShadow(CubeTree(root.transform, new Vector3(0f, 1.18f, 0f), 0.58f));
             return root;
         }
 
@@ -317,8 +317,8 @@ namespace Neuralis
             VillageLook.Box("Arm", new Vector3(0.08f, 0.08f, 0.28f), teal, root.transform, new Vector3(0f, 2.18f, 0f));
             var head = VillageLook.Box("LampHead", new Vector3(0.32f, 0.38f, 0.32f), VillageLook.Lit(new Color(1f, 0.92f, 0.7f), 0.55f),
                 root.transform, new Vector3(0f, 2.22f, 0f));
-            var pool = VillageLook.Cylinder("LampPool", 1.55f, 0.04f,
-                VillageLook.Emissive(new Color(1f, 0.68f, 0.32f), 2.4f),
+            var pool = VillageLook.Cylinder("LampPool", 1.45f, 0.03f,
+                VillageLook.Emissive(new Color(1f, 0.86f, 0.58f), 1.15f),
                 root.transform, new Vector3(0f, 0.03f, 0f));
             VillageLook.NoShadow(pool);
             pool.SetActive(false);
