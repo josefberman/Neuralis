@@ -24,6 +24,17 @@ namespace Neuralis
         Camera _camera;
 
         public Transform Cam => cam;
+        public Camera CameraComponent => _camera;
+
+        public void SetView(Vector3 lookAt, float azimuthRadians, float dist, float elevDeg = -1f)
+        {
+            target = lookAt;
+            _azimuth = azimuthRadians;
+            _rotatingTo = null;
+            distance = Mathf.Clamp(dist, minDistance, maxDistance);
+            if (elevDeg > 0f) elevationDeg = elevDeg;
+            Apply();
+        }
 
         void Awake()
         {

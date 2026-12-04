@@ -1,15 +1,18 @@
 using System;
-using System.Net.WebSockets;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
+#if !UNITY_WEBGL || UNITY_EDITOR
+using System.Net.WebSockets;
+#endif
 
 namespace Neuralis
 {
     /// <summary>
-    /// Viewer socket for GET /ws. Uses System.Net.WebSockets (Editor + standalone).
-    /// WebGL needs a JS websocket plugin such as NativeWebSocket (Apache-2.0).
+    /// Viewer socket for GET /ws. Editor/standalone uses System.Net.WebSockets.
+    /// WebGL uses Assets/Plugins/WebGL/TownWebSocket.jslib (browser WebSocket).
     /// </summary>
     public class TownSocket : MonoBehaviour
     {
@@ -17,9 +20,11 @@ namespace Neuralis
         public event Action<WorldSnapshot> Snapshot;
         public event Action<string> Status;
 
+        readonly StringBuilder _buf = new();
+#if !UNITY_WEBGL || UNITY_EDITOR
         ClientWebSocket _ws;
         CancellationTokenSource _cts;
-        readonly StringBuilder _buf = new();
+#endif
 
         public string Url
         {
@@ -29,9 +34,25 @@ namespace Neuralis
 
         public void Connect()
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            Status?.Invoke("Connecting to town…");
+            TownWsConnect(url);
+#else
             _ = RunLoop();
+#endif
         }
 
+        public void InjectJson(string json) => Handle(json);
+
+        // Called from TownWebSocket.jslib via SendMessage.
+        public void WebGlOpen() => Status?.Invoke("Live");
+        public void WebGlClose() => Status?.Invoke("Reconnecting…");
+        public void WebGlMessage(string json) => Handle(json);
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        [DllImport("__Internal")]
+        static extern void TownWsConnect(string url);
+#else
         async Task RunLoop()
         {
             _cts = new CancellationTokenSource();
@@ -75,29 +96,20 @@ namespace Neuralis
                 delay = Math.Min((int)(delay * 1.6f), 4000);
             }
         }
+#endif
 
         void Handle(string json)
         {
-            if (string.IsNullOrEmpty(json)) return;
-            ViewerMessage msg;
-            try
-            {
-                msg = JsonUtility.FromJson<ViewerMessage>(json);
-            }
-            catch (Exception e)
-            {
-                Debug.LogWarning($"TownSocket parse: {e.Message}");
-                return;
-            }
-
-            if (msg != null && msg.type == "snapshot" && msg.world != null)
-                Snapshot?.Invoke(msg.world);
+            var world = SnapshotJson.ParseWorld(json);
+            if (world != null) Snapshot?.Invoke(world);
         }
 
         void OnDestroy()
         {
+#if !UNITY_WEBGL || UNITY_EDITOR
             _cts?.Cancel();
             try { _ws?.Abort(); } catch { /* ignore */ }
+#endif
         }
     }
 }

@@ -111,4 +111,37 @@ namespace Neuralis
             return fallback;
         }
     }
+
+    public static class SnapshotJson
+    {
+        public static WorldSnapshot ParseWorld(string json)
+        {
+            if (string.IsNullOrEmpty(json)) return null;
+            json = Sanitize(json);
+            try
+            {
+                var msg = JsonUtility.FromJson<ViewerMessage>(json);
+                if (msg != null && msg.world != null) return msg.world;
+            }
+            catch
+            {
+                /* try as bare snapshot */
+            }
+
+            try
+            {
+                return JsonUtility.FromJson<WorldSnapshot>(json);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"SnapshotJson: {e.Message}");
+                return null;
+            }
+        }
+
+        public static string Sanitize(string json)
+        {
+            return json.Replace(":null", ":\"\"").Replace(": null", ":\"\"");
+        }
+    }
 }

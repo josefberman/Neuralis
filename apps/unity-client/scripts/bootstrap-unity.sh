@@ -25,8 +25,10 @@ log "Account: $( [[ -n ${UNITY_EMAIL} ]] && printf 'email set (%s chars)' "${#UN
 log "Password: set (${#UNITY_PASSWORD} chars)"
 
 EDITOR_VERSION="${UNITY_EDITOR_VERSION:-6000.3.30f1}"
-log "Installing editor ${EDITOR_VERSION} (headless + WebGL)…"
-unity install "${EDITOR_VERSION}" --headless -m webgl -y --accept-eula --cm || true
+# Unity 6 LTS has no separate "headless" Linux editor; xvfb drives the regular one.
+log "Installing editor ${EDITOR_VERSION} (Linux editor; WebGL module optional)…"
+unity install "${EDITOR_VERSION}" -y --accept-eula || true
+unity install-modules "${EDITOR_VERSION}" -m webgl -y --accept-eula --cm || true
 
 EDITOR_BIN="$(unity editors --format json 2>/dev/null | python3 -c '
 import json,sys

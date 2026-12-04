@@ -7,15 +7,18 @@ namespace Neuralis
     {
         [Tooltip("KayKit adventurers are dungeon-scale; ~0.35–0.45 reads as 1/3 of a 2-storey house.")]
         public float residentScale = 0.42f;
+        public float proceduralScale = 0.72f;
         public GameObject[] characterPrefabs;
         public Font labelFont;
 
         readonly Dictionary<string, ResidentActor> _actors = new();
         Transform _root;
+        bool _wired;
 
         public void Sync(WorldSnapshot world, Camera cam)
         {
             if (world?.residents == null) return;
+            WirePrefabs();
             if (_root == null) _root = new GameObject("Residents").transform;
 
             var seen = new HashSet<string>();
@@ -42,6 +45,12 @@ namespace Neuralis
                     actor.go.transform.rotation,
                     Quaternion.Euler(0f, r.heading * Mathf.Rad2Deg, 0f),
                     0.25f);
+                if (actor.walk != null) actor.walk.walking = r.activity == "walking";
+                if (actor.animator != null)
+                {
+                    var walking = r.activity == "walking";
+                    actor.animator.speed = walking ? 1f : 0.85f;
+                }
                 if (actor.label != null && cam != null)
                     actor.label.transform.rotation = cam.transform.rotation;
             }
@@ -62,27 +71,50 @@ namespace Neuralis
             actor.SetSpeech(text);
         }
 
+        void WirePrefabs()
+        {
+            if (_wired) return;
+            _wired = true;
+            if (characterPrefabs != null && characterPrefabs.Length > 0) return;
+            var list = new List<GameObject>();
+            foreach (var name in new[] { "Knight", "Mage", "Rogue", "Barbarian", "Rogue_Hooded" })
+            {
+                var go = VendorLoader.Model(name + ".glb") ?? VendorLoader.Model(name);
+                if (go != null) list.Add(go);
+            }
+            characterPrefabs = list.ToArray();
+        }
+
         ResidentActor Spawn(Resident r)
         {
             GameObject go;
             var prefab = PickPrefab(r.id);
+            var color = TownCoords.ParseHex(r.color, Color.magenta);
             if (prefab != null)
             {
                 go = Instantiate(prefab, TownCoords.ResidentWorld(r.position), Quaternion.identity, _root);
+                go.transform.localScale = Vector3.one * residentScale;
+                VillageLook.EnableShadows(go);
+                var anim = go.GetComponentInChildren<Animator>();
+                if (anim != null)
+                {
+                    foreach (var clip in new[] { "Idle", "idle", "Idle_A", "Walking", "Walk" })
+                    {
+                        if (HasState(anim, clip))
+                        {
+                            anim.Play(clip);
+                            break;
+                        }
+                    }
+                }
             }
             else
             {
-                go = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                go.transform.SetParent(_root, false);
-                go.transform.position = TownCoords.ResidentWorld(r.position);
-                go.GetComponent<Renderer>().material = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"))
-                {
-                    color = TownCoords.ParseHex(r.color, Color.magenta)
-                };
+                go = StylizedKit.Humanoid(_root, TownCoords.ResidentWorld(r.position), color, r.name);
+                go.transform.localScale = Vector3.one * proceduralScale;
             }
 
             go.name = r.name;
-            go.transform.localScale = Vector3.one * residentScale;
 
             var labelGo = new GameObject("Name");
             labelGo.transform.SetParent(go.transform, false);
@@ -96,7 +128,24 @@ namespace Neuralis
             text.color = new Color(0.16f, 0.14f, 0.22f);
             if (labelFont != null) text.font = labelFont;
 
-            return new ResidentActor { go = go, label = labelGo };
+            return new ResidentActor
+            {
+                go = go,
+                label = labelGo,
+                walk = go.GetComponent<WalkCycle>(),
+                animator = go.GetComponentInChildren<Animator>(),
+            };
+        }
+
+        static bool HasState(Animator anim, string name)
+        {
+            if (anim.runtimeAnimatorController == null) return false;
+            foreach (var clip in anim.runtimeAnimatorController.animationClips)
+            {
+                if (clip != null && clip.name.IndexOf(name, System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            }
+            return false;
         }
 
         GameObject PickPrefab(string id)
@@ -110,6 +159,8 @@ namespace Neuralis
         {
             public GameObject go;
             public GameObject label;
+            public WalkCycle walk;
+            public Animator animator;
             GameObject _speech;
             float _until;
 

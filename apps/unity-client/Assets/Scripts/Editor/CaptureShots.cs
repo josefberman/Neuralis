@@ -1,43 +1,159 @@
 #if UNITY_EDITOR
+using System;
 using System.IO;
+using System.Net;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Neuralis.Editor
 {
     /// <summary>
-    /// After Play Mode is running against the live server:
-    /// Unity -executeMethod Neuralis.Editor.CaptureShots.Grab
-    /// Writes PNGs next to the project (or /opt/cursor/artifacts when present).
+    /// Builds the village from the live server snapshot (HTTP) and writes
+    /// day overview, two close-ups, and night PNGs.
+    /// Unity -executeMethod Neuralis.Editor.CaptureShots.Run
     /// </summary>
     public static class CaptureShots
     {
-        public static void Grab()
+        const int Width = 1600;
+        const int Height = 1000;
+
+        public static void Run()
         {
-            var dir = Directory.Exists("/opt/cursor/artifacts")
-                ? "/opt/cursor/artifacts"
-                : Path.Combine(Application.dataPath, "..", "Shots");
-            Directory.CreateDirectory(dir);
-            var cam = Camera.main;
-            if (cam == null)
+            ProjectSetup.Configure();
+            var scene = EditorSceneManager.OpenScene("Assets/Scenes/Village.unity");
+            var app = UnityEngine.Object.FindFirstObjectByType<AppBootstrap>();
+            if (app == null)
             {
-                Debug.LogError("CaptureShots: no Camera.main");
+                var go = new GameObject("Neuralis");
+                app = go.AddComponent<AppBootstrap>();
+            }
+
+            var json = FetchSnapshot(app.HttpSnapshotUrl);
+            if (string.IsNullOrEmpty(json))
+            {
+                Debug.LogError("CaptureShots: no snapshot from " + app.HttpSnapshotUrl);
                 return;
             }
 
-            var rt = new RenderTexture(1440, 900, 24);
+            var world = SnapshotJson.ParseWorld(json) ?? SnapshotJson.ParseWorld("{\"type\":\"snapshot\",\"world\":" + json + "}");
+            if (world == null)
+            {
+                Debug.LogError("CaptureShots: failed to parse snapshot");
+                return;
+            }
+
+            world = StageForShots(world);
+            app.EnsureInit();
+            app.ApplyOffline(world);
+
+            var iso = app.Iso;
+            var plaza = new Vector3(38f, 0f, 38f);
+            var dir = Path.Combine(ShotsDir());
+            Directory.CreateDirectory(dir);
+
+            app.Clock.Apply(10 * 60f);
+            app.Town.SetNightWindows(false);
+            iso.SetView(plaza, 45f * Mathf.Deg2Rad, 42f, 36f);
+            Write(iso, Path.Combine(dir, "day-overview.png"));
+
+            iso.SetView(plaza + new Vector3(-4f, 0f, -2f), 52f * Mathf.Deg2Rad, 22f, 32f);
+            Write(iso, Path.Combine(dir, "closeup-fountain.png"));
+
+            iso.SetView(plaza + new Vector3(8f, 0f, 4f), (45f + 90f) * Mathf.Deg2Rad, 24f, 30f);
+            Write(iso, Path.Combine(dir, "closeup-houses.png"));
+
+            app.Clock.Apply(21 * 60f + 20f);
+            app.Town.SetNightWindows(true);
+            iso.SetView(plaza, 45f * Mathf.Deg2Rad, 42f, 36f);
+            Write(iso, Path.Combine(dir, "night.png"));
+
+            Debug.Log("CaptureShots wrote " + dir);
+            EditorSceneManager.MarkSceneDirty(scene);
+        }
+
+        public static void Grab() => Run();
+
+        static WorldSnapshot StageForShots(WorldSnapshot world)
+        {
+            world.timeOfDay = 10 * 60;
+            if (world.residents == null) return world;
+            var spots = new[]
+            {
+                new Vec2 { x = 9.2f, y = 8.4f },
+                new Vec2 { x = 8.3f, y = 9.6f },
+                new Vec2 { x = 10.4f, y = 9.2f },
+                new Vec2 { x = 11.2f, y = 8.1f },
+                new Vec2 { x = 7.6f, y = 10.4f },
+            };
+            var i = 0;
+            foreach (var r in world.residents)
+            {
+                if (r == null) continue;
+                r.insidePlaceId = "";
+                r.activity = i % 2 == 0 ? "walking" : "relaxing";
+                r.position = spots[i % spots.Length];
+                r.heading = 0.6f + i * 0.7f;
+                i++;
+            }
+            return world;
+        }
+
+        static string FetchSnapshot(string url)
+        {
+            try
+            {
+                using var client = new WebClient();
+                client.Headers.Add("Accept", "application/json");
+                return client.DownloadString(url);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("CaptureShots fetch: " + e.Message);
+                return null;
+            }
+        }
+
+        static void Write(IsoRtsCamera iso, string path)
+        {
+            var cam = iso.CameraComponent != null ? iso.CameraComponent : Camera.main;
+            if (cam == null)
+            {
+                Debug.LogError("CaptureShots: no camera");
+                return;
+            }
+
+            var rt = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32);
+            rt.antiAliasing = 4;
+            var prev = cam.targetTexture;
             cam.targetTexture = rt;
             cam.Render();
             RenderTexture.active = rt;
-            var tex = new Texture2D(1440, 900, TextureFormat.RGB24, false);
-            tex.ReadPixels(new Rect(0, 0, 1440, 900), 0, 0);
+            var tex = new Texture2D(Width, Height, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, Width, Height), 0, 0);
             tex.Apply();
-            cam.targetTexture = null;
+            cam.targetTexture = prev;
             RenderTexture.active = null;
-            File.WriteAllBytes(Path.Combine(dir, "neuralis-unity-capture.png"), tex.EncodeToPNG());
-            Object.DestroyImmediate(tex);
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(tex);
             rt.Release();
-            Debug.Log($"Wrote {dir}/neuralis-unity-capture.png");
+            UnityEngine.Object.DestroyImmediate(rt);
+            Debug.Log("Wrote " + path);
+            CopyToArtifacts(path);
+        }
+
+        static string ShotsDir()
+        {
+            var root = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Shots"));
+            Directory.CreateDirectory(root);
+            return root;
+        }
+
+        static void CopyToArtifacts(string path)
+        {
+            if (!Directory.Exists("/opt/cursor/artifacts")) return;
+            File.Copy(path, Path.Combine("/opt/cursor/artifacts", Path.GetFileName(path)), true);
         }
     }
 }
