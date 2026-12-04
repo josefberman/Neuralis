@@ -15,6 +15,7 @@ namespace Neuralis
         public OwnerApi Api = OwnerApi.FromPrefs();
         public ResidentView Residents;
         public IsoRtsCamera Iso;
+        public TownBuilder Town;
 
         [NonSerialized] List<PublicBot> _bots = new();
         [NonSerialized] Dictionary<string, int> _unread = new();
@@ -184,7 +185,7 @@ namespace Neuralis
             if (_roster != null)
             {
                 var w = _narrow ? 240f : 300f;
-                var top = _narrow ? 52f : 72f;
+                var top = _narrow ? 64f : 72f;
                 VillageChrome.Anchor(_roster, new Vector2(0, 0), new Vector2(0, 1), new Vector2(12, top), new Vector2(w, -top));
             }
             if (_chat != null)
@@ -206,6 +207,8 @@ namespace Neuralis
             RebuildRoster();
             Residents?.SetSelected(bot.id);
             var pos = Residents != null ? Residents.WorldPosition(bot.id) : Vector3.zero;
+            if (pos.sqrMagnitude < 0.01f && Town != null && !string.IsNullOrEmpty(bot.homePlaceId))
+                pos = Town.PlaceWorld(bot.homePlaceId);
             if (pos.sqrMagnitude > 0.01f)
             {
                 var look = pos + new Vector3(2.8f, 0.7f, 0f);
@@ -382,9 +385,19 @@ namespace Neuralis
 
         void OnWorldRay(Ray ray)
         {
+            EnsureLists();
             if (Residents != null && Residents.TryPick(ray, out var id))
             {
-                var bot = _bots.Find(b => b.id == id);
+                var bot = _bots.Find(b => b != null && b.id == id);
+                if (bot != null)
+                {
+                    OpenChat(bot);
+                    return;
+                }
+            }
+            if (Town != null && Town.TryPickPlace(ray, out var placeId))
+            {
+                var bot = _bots.Find(b => b != null && b.homePlaceId == placeId);
                 if (bot != null) OpenChat(bot);
             }
         }
@@ -598,7 +611,7 @@ namespace Neuralis
             sr.viewport = scrollRt;
 
             var reopen = VillageChrome.Btn(parent, "RosterTab", "Bots", VillageChrome.Parchment, VillageChrome.Ink);
-            VillageChrome.Anchor(reopen.GetComponent<RectTransform>(), new Vector2(0, 1), new Vector2(0, 1), new Vector2(16, -64), new Vector2(96, -20));
+            VillageChrome.Anchor(reopen.GetComponent<RectTransform>(), new Vector2(0, 1), new Vector2(0, 1), new Vector2(12, -96), new Vector2(92, -64));
             reopen.onClick.AddListener(() => ShowRoster(true));
             _rosterTab = reopen.gameObject;
             _rosterTab.SetActive(false);
@@ -625,7 +638,7 @@ namespace Neuralis
             VillageChrome.Anchor(more.GetComponent<RectTransform>(), new Vector2(1, 0.18f), new Vector2(1, 0.82f), new Vector2(-118, 0), new Vector2(-40, 0));
             more.onClick.AddListener(ShowLook);
 
-            var close = VillageChrome.Btn(header.transform, "Close", "✕", VillageChrome.Cream, VillageChrome.Ink);
+            var close = VillageChrome.Btn(header.transform, "Close", "X", VillageChrome.Cream, VillageChrome.Ink);
             VillageChrome.Anchor(close.GetComponent<RectTransform>(), new Vector2(1, 0.18f), new Vector2(1, 0.82f), new Vector2(-34, 0), new Vector2(-8, 0));
             close.onClick.AddListener(CloseChat);
 

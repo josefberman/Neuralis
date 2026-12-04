@@ -163,13 +163,30 @@ namespace Neuralis.Editor
 
         static void EnsureTmp()
         {
-            try
+            const string settingsPath = "Assets/TextMesh Pro/Resources/TMP Settings.asset";
+            if (!File.Exists(settingsPath))
             {
-                TMP_PackageResourceImporter.ImportResources(true, false, false);
+                try
+                {
+                    TMP_PackageResourceImporter.ImportResources(true, false, false);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning("TMP essentials: " + e.Message);
+                }
+                AssetDatabase.Refresh();
             }
-            catch (Exception e)
+            Directory.CreateDirectory("Assets/Resources/Fonts");
+            var srcDir = "Assets/TextMesh Pro/Resources/Fonts & Materials";
+            if (Directory.Exists(srcDir))
             {
-                Debug.LogWarning("TMP essentials: " + e.Message);
+                foreach (var f in Directory.GetFiles(srcDir))
+                {
+                    if (f.EndsWith(".meta", StringComparison.OrdinalIgnoreCase)) continue;
+                    var dst = "Assets/Resources/Fonts/" + Path.GetFileName(f);
+                    if (!File.Exists(dst))
+                        AssetDatabase.CopyAsset(f.Replace('\\', '/'), dst);
+                }
             }
         }
 
@@ -210,6 +227,8 @@ namespace Neuralis.Editor
             var unlitColor = EnsureMat("UnlitColor", "Unlit/Color");
             var unlitTex = EnsureMat("UnlitTexture", "Unlit/Texture");
             var skyProc = EnsureMat("SkyboxProcedural", "Skybox/Procedural");
+            var tmpDf = EnsureMat("TmpDistanceField", "TextMeshPro/Distance Field");
+            var tmpMobile = EnsureMat("TmpMobileDistanceField", "TextMeshPro/Mobile/Distance Field");
 
             const string catPath = "Assets/Resources/ShaderCatalog.asset";
             var cat = AssetDatabase.LoadAssetAtPath<ShaderCatalog>(catPath);
@@ -227,6 +246,8 @@ namespace Neuralis.Editor
             cat.unlitColor = unlitColor != null ? unlitColor.shader : Shader.Find("Unlit/Color");
             cat.unlitTexture = unlitTex != null ? unlitTex.shader : Shader.Find("Unlit/Texture");
             cat.skyboxProcedural = skyProc != null ? skyProc.shader : Shader.Find("Skybox/Procedural");
+            cat.tmpDistanceField = tmpDf != null ? tmpDf.shader : Shader.Find("TextMeshPro/Distance Field");
+            cat.tmpMobileDistanceField = tmpMobile != null ? tmpMobile.shader : Shader.Find("TextMeshPro/Mobile/Distance Field");
             EditorUtility.SetDirty(cat);
 
             const string svcPath = "Assets/Resources/NeuralisShaders.shadervariants";
@@ -245,6 +266,8 @@ namespace Neuralis.Editor
             AddVariant(svc, cat.unlitColor);
             AddVariant(svc, cat.unlitTexture);
             AddVariant(svc, cat.skyboxProcedural);
+            AddVariant(svc, cat.tmpDistanceField);
+            AddVariant(svc, cat.tmpMobileDistanceField);
             EditorUtility.SetDirty(svc);
         }
 

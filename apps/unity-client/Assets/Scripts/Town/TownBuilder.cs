@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace Neuralis
 {
@@ -39,6 +40,7 @@ namespace Neuralis
         bool _staticBuilt;
         bool _wired;
         readonly Dictionary<string, Transform> _places = new();
+        readonly Dictionary<string, GameObject> _nameplates = new();
         readonly List<Light> _lamps = new();
         readonly List<(Renderer renderer, Material day)> _dayRoofs = new();
         bool _roofsCached;
@@ -47,6 +49,20 @@ namespace Neuralis
         Material _grassMat;
 
         public IReadOnlyList<Light> Lamps => _lamps;
+
+        void LateUpdate()
+        {
+            var cam = Camera.main;
+            if (cam == null || _nameplates.Count == 0) return;
+            foreach (var kv in _nameplates)
+            {
+                if (kv.Value == null) continue;
+                var p = kv.Value.transform.position;
+                var to = p - cam.transform.position;
+                if (to.sqrMagnitude > 0.01f)
+                    kv.Value.transform.rotation = Quaternion.LookRotation(to, Vector3.up);
+            }
+        }
 
         public void EnsureWorld(WorldSnapshot world)
         {
@@ -67,6 +83,7 @@ namespace Neuralis
             }
 
             SyncPlaces(world.places);
+            RefreshNameplates(world);
         }
 
         public Transform PlaceRoot(string id)
@@ -103,13 +120,26 @@ namespace Neuralis
             }
             if (_stars != null) _stars.gameObject.SetActive(night);
             TintRoofs(night);
+            if (_grassMat != null)
+            {
+                var g = night ? VillageLook.GrassA * 0.12f : VillageLook.GrassA;
+                g.a = 1f;
+                _grassMat.color = g;
+                if (_grassMat.HasProperty("_BaseColor")) _grassMat.SetColor("_BaseColor", g);
+            }
+            if (_cobbleMat != null)
+            {
+                var c = night ? new Color(0.18f, 0.19f, 0.24f, 1f) : VillageLook.Cream;
+                _cobbleMat.color = c;
+                if (_cobbleMat.HasProperty("_BaseColor")) _cobbleMat.SetColor("_BaseColor", c);
+            }
             foreach (var l in _lamps)
             {
                 if (l == null) continue;
                 l.enabled = night;
-                l.intensity = night ? 2.6f : 0f;
-                l.range = night ? 5.0f : 6f;
-                l.color = new Color(1f, 0.91f, 0.70f);
+                l.intensity = night ? 3.4f : 0f;
+                l.range = night ? 6.5f : 6f;
+                l.color = new Color(1f, 0.82f, 0.48f);
                 l.shadows = LightShadows.None;
             }
             foreach (var place in _places.Values)
@@ -330,8 +360,113 @@ namespace Neuralis
                 else if (Mathf.Abs(Mathf.DeltaAngle(yaw, 0f)) < 8f) pos.z += 1.1f;
                 else if (Mathf.Abs(Mathf.DeltaAngle(yaw, 180f)) < 8f) pos.z -= 1.1f;
                 var root = BuildStylized(place, pos, rot).transform;
+                EnsurePlaceCollider(root);
                 _places[place.id] = root;
             }
+        }
+
+        static void EnsurePlaceCollider(Transform root)
+        {
+            if (root == null) return;
+            var box = root.GetComponent<BoxCollider>();
+            if (box == null) box = root.gameObject.AddComponent<BoxCollider>();
+            box.center = new Vector3(0f, 1.35f, 0f);
+            box.size = new Vector3(3.4f, 2.8f, 3.4f);
+        }
+
+        public bool TryPickPlace(Ray ray, out string placeId)
+        {
+            placeId = null;
+            if (!Physics.Raycast(ray, out var hit, 400f)) return false;
+            var t = hit.collider != null ? hit.collider.transform : null;
+            while (t != null)
+            {
+                foreach (var kv in _places)
+                {
+                    if (kv.Value == t)
+                    {
+                        placeId = kv.Key;
+                        return true;
+                    }
+                }
+                t = t.parent;
+            }
+            return false;
+        }
+
+        public Vector3 PlaceWorld(string id)
+        {
+            return _places.TryGetValue(id, out var t) && t != null ? t.position : Vector3.zero;
+        }
+
+        void RefreshNameplates(WorldSnapshot world)
+        {
+            if (world?.places == null) return;
+            var cam = Camera.main;
+            var named = new HashSet<string>();
+            foreach (var place in world.places)
+            {
+                if (place == null || place.kind != "house") continue;
+                if (!_places.TryGetValue(place.id, out var root) || root == null) continue;
+                string label = null;
+                if (world.residents != null)
+                {
+                    foreach (var r in world.residents)
+                    {
+                        if (r == null || r.kind != "agent") continue;
+                        if (r.homePlaceId != place.id) continue;
+                        label = r.name;
+                        break;
+                    }
+                }
+                if (string.IsNullOrEmpty(label)) continue;
+                named.Add(place.id);
+                var plate = EnsureNameplate(place.id, root);
+                var tmp = plate.GetComponentInChildren<TMPro.TMP_Text>();
+                if (tmp != null) tmp.text = label;
+                var head = root.position + Vector3.up * 3.15f;
+                plate.transform.position = head;
+                if (cam != null)
+                    plate.transform.rotation = Quaternion.LookRotation(head - cam.transform.position, Vector3.up);
+            }
+            var drop = new List<string>();
+            foreach (var kv in _nameplates)
+            {
+                if (named.Contains(kv.Key)) continue;
+                if (kv.Value != null)
+                {
+                    if (Application.isPlaying) Object.Destroy(kv.Value);
+                    else Object.DestroyImmediate(kv.Value);
+                }
+                drop.Add(kv.Key);
+            }
+            foreach (var id in drop) _nameplates.Remove(id);
+        }
+
+        GameObject EnsureNameplate(string id, Transform house)
+        {
+            if (_nameplates.TryGetValue(id, out var existing) && existing != null) return existing;
+            var go = new GameObject("Nameplate", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+            go.transform.SetParent(_root, false);
+            var canvas = go.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            canvas.overrideSorting = false;
+            canvas.sortingOrder = 8;
+            var rt = go.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(180f, 36f);
+            rt.localScale = Vector3.one * 0.012f;
+            var img = go.AddComponent<UnityEngine.UI.Image>();
+            img.sprite = VillageChrome.Round(true);
+            img.type = UnityEngine.UI.Image.Type.Sliced;
+            img.color = new Color(0.10f, 0.08f, 0.12f, 0.82f);
+            img.raycastTarget = false;
+            var label = VillageChrome.Label(go.transform, "N", "", 16, Color.white, TextAnchor.MiddleCenter);
+            VillageChrome.Stretch(label.rectTransform, 8, 4, 8, 4);
+            label.raycastTarget = false;
+            label.enableWordWrapping = false;
+            label.overflowMode = TMPro.TextOverflowModes.Ellipsis;
+            _nameplates[id] = go;
+            return go;
         }
 
         GameObject BuildStylized(Place place, Vector3 pos, Quaternion rot)

@@ -1,3 +1,4 @@
+using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -26,9 +27,26 @@ namespace Neuralis
         public static TMP_FontAsset TmpFont()
         {
             if (_tmpFont != null) return _tmpFont;
-            _tmpFont = TMP_Settings.defaultFontAsset;
+            _tmpFont = Resources.Load<TMP_FontAsset>("Fonts/LiberationSans SDF")
+                       ?? Resources.Load<TMP_FontAsset>("LiberationSans SDF")
+                       ?? Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF")
+                       ?? TMP_Settings.defaultFontAsset;
             if (_tmpFont == null)
-                _tmpFont = Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
+            {
+                try
+                {
+                    var builtin = Resources.GetBuiltinResource<Font>("Arial.ttf")
+                                  ?? Font.CreateDynamicFontFromOSFont(new[] { "Liberation Sans", "Arial", "Helvetica" }, 32);
+                    if (builtin != null)
+                        _tmpFont = TMP_FontAsset.CreateFontAsset(builtin);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning("TMP CreateFontAsset: " + e.Message);
+                }
+            }
+            if (_tmpFont == null)
+                Debug.LogError("Neuralis: no TMP font asset in this player");
             return _tmpFont;
         }
 
@@ -97,20 +115,48 @@ namespace Neuralis
 
         public static TextMeshProUGUI Label(Transform parent, string name, string value, int size, Color color, TextAnchor align = TextAnchor.MiddleLeft)
         {
-            var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+            var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer));
             go.transform.SetParent(parent, false);
-            var t = go.GetComponent<TextMeshProUGUI>();
-            t.font = TmpFont();
+            TextMeshProUGUI t;
+            try
+            {
+                t = go.AddComponent<TextMeshProUGUI>();
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("TMP add: " + e.Message);
+                t = go.GetComponent<TextMeshProUGUI>() ?? go.AddComponent<TextMeshProUGUI>();
+            }
+            var font = TmpFont();
+            if (font != null)
+            {
+                try
+                {
+                    t.font = font;
+                    if (font.material != null) t.fontSharedMaterial = font.material;
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning("TMP font: " + e.Message);
+                }
+            }
             t.fontSize = size;
             t.enableAutoSizing = false;
             t.color = color;
             t.alignment = ToTmpAlign(align);
-            t.text = value;
             t.enableWordWrapping = true;
             t.overflowMode = TextOverflowModes.Overflow;
             t.richText = true;
             t.raycastTarget = false;
             t.extraPadding = true;
+            try
+            {
+                t.text = value ?? "";
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("TMP set text: " + e.Message);
+            }
             return t;
         }
 
@@ -164,7 +210,8 @@ namespace Neuralis
             input.lineType = multi ? TMP_InputField.LineType.MultiLineNewline : TMP_InputField.LineType.SingleLine;
             input.customCaretColor = true;
             input.caretColor = Teal;
-            input.fontAsset = TmpFont();
+            var f = TmpFont();
+            if (f != null) input.fontAsset = f;
             input.pointSize = 16;
             return input;
         }

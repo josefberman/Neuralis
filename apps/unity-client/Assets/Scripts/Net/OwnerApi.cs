@@ -18,6 +18,12 @@ namespace Neuralis
             var envToken = Environment.GetEnvironmentVariable("NEURALIS_OWNER_TOKEN");
             if (string.IsNullOrEmpty(token) && !string.IsNullOrEmpty(envToken))
                 token = envToken;
+            if (string.IsNullOrEmpty(token))
+            {
+                var q = OriginUrls.QueryParam("owner");
+                if (string.IsNullOrEmpty(q)) q = OriginUrls.QueryParam("token");
+                if (!string.IsNullOrEmpty(q)) token = q;
+            }
             var envHttp = Environment.GetEnvironmentVariable("NEURALIS_HTTP");
             if (!string.IsNullOrEmpty(envHttp)) http = envHttp;
             return new OwnerApi { BaseUrl = OriginUrls.ResolveHttp(http), OwnerToken = token ?? "" };

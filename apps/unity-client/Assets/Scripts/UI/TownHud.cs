@@ -32,12 +32,12 @@ namespace Neuralis
             VillageChrome.ApplyScaler(canvasGo.GetComponent<CanvasScaler>());
 
             var bar = Strip(canvasGo.transform, "TopBar", new Color(1f, 0.97f, 0.93f, 0.94f));
-            _day = Label(bar, "Date", "—", 120);
-            _clock = Label(bar, "Clock", "08:00", 90);
-            _phase = Label(bar, "Phase", "Morning", 110);
-            _pop = Label(bar, "Pop", "POP  0", 90);
-            _lots = Label(bar, "Lots", "LOTS  12", 100);
-            _status = Label(bar, "Status", "Connecting…", 140);
+            _day = Label(bar, "Date", "—", 72);
+            _clock = Label(bar, "Clock", "08:00", 64);
+            _phase = Label(bar, "Phase", "Morning", 72);
+            _pop = Label(bar, "Pop", "POP  0", 72);
+            _lots = Label(bar, "Lots", "LOTS  12", 80);
+            _status = Label(bar, "Status", "Connecting…", 88);
 
             var commsGo = new GameObject("Comms", typeof(RectTransform), typeof(TextMeshProUGUI));
             commsGo.transform.SetParent(canvasGo.transform, false);
@@ -48,7 +48,8 @@ namespace Neuralis
             commsRt.offsetMin = new Vector2(16f, -92f);
             commsRt.offsetMax = new Vector2(-16f, -58f);
             var c = commsGo.GetComponent<TextMeshProUGUI>();
-            c.font = VillageChrome.TmpFont();
+            var commsFont = VillageChrome.TmpFont();
+            if (commsFont != null) c.font = commsFont;
             c.fontSize = 16;
             c.enableAutoSizing = false;
             c.alignment = TextAlignmentOptions.MidlineLeft;
@@ -129,9 +130,10 @@ namespace Neuralis
             var le = go.GetComponent<LayoutElement>();
             le.minWidth = minWidth;
             le.preferredWidth = minWidth;
-            le.flexibleWidth = 1f;
+            le.flexibleWidth = name == "Status" ? 1f : 0f;
             var t = go.GetComponent<TextMeshProUGUI>();
-            t.font = VillageChrome.TmpFont();
+            var font = VillageChrome.TmpFont();
+            if (font != null) t.font = font;
             t.fontSize = 20;
             t.enableAutoSizing = false;
             t.color = new Color(0.22f, 0.38f, 0.32f);

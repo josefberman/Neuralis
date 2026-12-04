@@ -21,3 +21,5 @@ MonoBehaviour:
   unlitColor: {fileID: 10755, guid: 0000000000000000f000000000000000, type: 0}
   unlitTexture: {fileID: 10752, guid: 0000000000000000f000000000000000, type: 0}
   skyboxProcedural: {fileID: 106, guid: 0000000000000000f000000000000000, type: 0}
+  tmpDistanceField: {fileID: 4800000, guid: 68e6db2ebdc24f95958faec2be5558d6, type: 3}
+  tmpMobileDistanceField: {fileID: 4800000, guid: fe393ace9b354375a9cb14cdbbc28be4, type: 3}

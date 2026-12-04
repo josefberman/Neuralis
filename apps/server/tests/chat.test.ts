@@ -1,9 +1,15 @@
+import { createRequire } from "node:module";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createServer } from "node:http";
 import { describe, expect, it } from "vitest";
 import { buildServer } from "../src/http.js";
 import { ChatStore } from "../src/chatStore.js";
 import { World } from "../src/world.js";
 import { signBody } from "../src/webhooks.js";
+
+const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
 
 const ownerToken = "nlis_own_test";
 const owner = { authorization: `Bearer ${ownerToken}` };
@@ -744,5 +750,59 @@ describe("owner roster sync", () => {
       stub.close();
       await close();
     }
+  });
+});
+
+describe("chat store migration", () => {
+  it("opens a file DB whose messages table predates origin_id", () => {
+    const dir = mkdtempSync(join(tmpdir(), "nlis-chat-"));
+    const path = join(dir, "chat.sqlite");
+    const old = new DatabaseSync(path);
+    old.exec(`
+      CREATE TABLE conversations (
+        id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        bot_id TEXT NOT NULL,
+        peer_bot_id TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE messages (
+        id TEXT PRIMARY KEY,
+        conversation_id TEXT NOT NULL,
+        sender_id TEXT NOT NULL,
+        sender_kind TEXT NOT NULL,
+        sender_name TEXT NOT NULL,
+        text TEXT NOT NULL,
+        images TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        peer_bot_id TEXT
+      );
+      CREATE INDEX messages_conv_created ON messages (conversation_id, created_at);
+    `);
+    old.exec(
+      "INSERT INTO conversations (id, kind, bot_id, peer_bot_id, created_at, updated_at) VALUES ('c1', 'owner_bot', 'bot-1', NULL, 1, 1)",
+    );
+    old.exec(
+      "INSERT INTO messages (id, conversation_id, sender_id, sender_kind, sender_name, text, images, created_at, peer_bot_id) VALUES ('m1', 'c1', 'owner', 'owner', 'Josef', 'hello plaza', '[]', 1000, NULL)",
+    );
+    old.close();
+
+    const chat = new ChatStore(path);
+    const hist = chat.history("c1");
+    expect(hist).toHaveLength(1);
+    expect(hist[0]?.text).toBe("hello plaza");
+    expect(hist[0]?.source).toBe("village");
+    expect(hist[0]?.originId).toBe("m1");
+
+    const imported = chat.importAppMessages(
+      "c1",
+      [{ external_id: "app-1", sender_kind: "owner", text: "from app", created_at: 500 }],
+      { botId: "bot-1", botName: "Willow" },
+    );
+    expect(imported.inserted).toHaveLength(1);
+    const ordered = chat.history("c1");
+    expect(ordered.map((m) => m.text)).toEqual(["from app", "hello plaza"]);
+    rmSync(dir, { recursive: true, force: true });
   });
 });

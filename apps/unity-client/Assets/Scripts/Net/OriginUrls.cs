@@ -85,5 +85,30 @@ namespace Neuralis
                 return "";
             }
         }
+
+        public static string QueryParam(string key)
+        {
+            var abs = Application.absoluteURL;
+            if (string.IsNullOrEmpty(abs) || string.IsNullOrEmpty(key)) return "";
+            try
+            {
+                var uri = new Uri(abs);
+                var q = (uri.Query ?? "").TrimStart('?');
+                if (q.Length == 0) return "";
+                foreach (var part in q.Split('&'))
+                {
+                    var eq = part.IndexOf('=');
+                    var k = eq < 0 ? part : part.Substring(0, eq);
+                    var v = eq < 0 ? "" : part.Substring(eq + 1);
+                    if (string.Equals(Uri.UnescapeDataString(k), key, StringComparison.OrdinalIgnoreCase))
+                        return Uri.UnescapeDataString(v);
+                }
+            }
+            catch
+            {
+                /* ignore */
+            }
+            return "";
+        }
     }
 }

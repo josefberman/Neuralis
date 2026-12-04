@@ -64,7 +64,6 @@ export class ChatStore {
         origin_id TEXT
       );
       CREATE INDEX IF NOT EXISTS messages_conv_created ON messages (conversation_id, created_at);
-      CREATE INDEX IF NOT EXISTS messages_conv_origin ON messages (conversation_id, origin_id);
       CREATE TABLE IF NOT EXISTS deliveries (
         id TEXT PRIMARY KEY,
         message_id TEXT NOT NULL,
@@ -87,6 +86,7 @@ export class ChatStore {
     this.db.exec(
       "CREATE UNIQUE INDEX IF NOT EXISTS messages_conv_external ON messages (conversation_id, external_id) WHERE external_id IS NOT NULL AND external_id != ''",
     );
+    this.db.exec("CREATE INDEX IF NOT EXISTS messages_conv_origin ON messages (conversation_id, origin_id)");
     this.db.exec("UPDATE messages SET origin_id = id WHERE origin_id IS NULL OR origin_id = ''");
   }
 

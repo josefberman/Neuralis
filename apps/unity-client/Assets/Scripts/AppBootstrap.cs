@@ -111,6 +111,7 @@ namespace Neuralis
 
             clock.Bind(sun, moon, cam);
             if (FindFirstObjectByType<Canvas>() == null) hud.Build(cam);
+            villageUi.Town = town;
             villageUi.Bind(residents, iso);
             villageUi.Build(cam);
             villageUi.SetWorldCamera(cam);

@@ -45,6 +45,7 @@ namespace Neuralis
                 }
 
                 actor.go.SetActive(true);
+                actor.SetNameTag(r.name);
                 var dest = TownCoords.ResidentWorld(r.position);
                 dest.y = actor.go.transform.position.y;
                 var wantRot = Quaternion.Euler(0f, r.heading * Mathf.Rad2Deg, 0f);
@@ -205,6 +206,7 @@ namespace Neuralis
                 walking = r.activity == "walking",
             };
             actor.EnsureRing();
+            actor.SetNameTag(r.name);
             return actor;
         }
 
@@ -477,6 +479,7 @@ namespace Neuralis
             public float fadeT;
             GameObject _speech;
             GameObject _ring;
+            GameObject _nameTag;
             float _until;
             Vector3 _baseScale;
 
@@ -506,6 +509,39 @@ namespace Neuralis
                 if (_ring != null) _ring.SetActive(on);
             }
 
+            public void SetNameTag(string name)
+            {
+                if (go == null || string.IsNullOrEmpty(name)) return;
+                if (_nameTag == null)
+                {
+                    _nameTag = new GameObject("NameTag", typeof(RectTransform), typeof(Canvas));
+                    _nameTag.transform.SetParent(go.transform, false);
+                    var canvas = _nameTag.GetComponent<Canvas>();
+                    canvas.renderMode = RenderMode.WorldSpace;
+                    canvas.overrideSorting = false;
+                    canvas.sortingOrder = 8;
+                    var rt = _nameTag.GetComponent<RectTransform>();
+                    rt.sizeDelta = new Vector2(140f, 28f);
+                    rt.localPosition = new Vector3(0f, 2.05f, 0f);
+                    rt.localScale = Vector3.one * 0.012f;
+                    var img = _nameTag.AddComponent<Image>();
+                    img.sprite = VillageChrome.Round(true);
+                    img.type = Image.Type.Sliced;
+                    img.color = new Color(0.10f, 0.08f, 0.12f, 0.78f);
+                    img.raycastTarget = false;
+                    var label = VillageChrome.Label(_nameTag.transform, "N", name, 14, Color.white, TextAnchor.MiddleCenter);
+                    VillageChrome.Stretch(label.rectTransform, 6, 2, 6, 2);
+                    label.enableWordWrapping = false;
+                    label.overflowMode = TextOverflowModes.Ellipsis;
+                }
+                else
+                {
+                    var body = _nameTag.GetComponentInChildren<TMP_Text>();
+                    if (body != null) body.text = name;
+                }
+                _nameTag.SetActive(go.activeSelf);
+            }
+
             public void SetSpeech(string text)
             {
                 if (_speech == null)
@@ -513,8 +549,8 @@ namespace Neuralis
                     _speech = new GameObject("Speech", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
                     var canvas = _speech.GetComponent<Canvas>();
                     canvas.renderMode = RenderMode.WorldSpace;
-                    canvas.overrideSorting = true;
-                    canvas.sortingOrder = 80;
+                    canvas.overrideSorting = false;
+                    canvas.sortingOrder = 12;
                     var rt = _speech.GetComponent<RectTransform>();
                     rt.sizeDelta = new Vector2(210f, 72f);
                     rt.localScale = Vector3.one * 0.01f;
@@ -535,7 +571,8 @@ namespace Neuralis
                     lrt.offsetMin = new Vector2(12f, 8f);
                     lrt.offsetMax = new Vector2(-12f, -8f);
                     var label = labelGo.GetComponent<TextMeshProUGUI>();
-                    label.font = VillageChrome.TmpFont();
+                    var speechFont = VillageChrome.TmpFont();
+                    if (speechFont != null) label.font = speechFont;
                     label.fontSize = 18;
                     label.enableAutoSizing = false;
                     label.color = new Color(0.22f, 0.16f, 0.12f);
@@ -556,6 +593,13 @@ namespace Neuralis
 
             public void Tick(Camera cam)
             {
+                if (_nameTag != null && _nameTag.activeSelf && cam != null)
+                {
+                    var p = _nameTag.transform.position;
+                    var to = p - cam.transform.position;
+                    if (to.sqrMagnitude > 0.01f)
+                        _nameTag.transform.rotation = Quaternion.LookRotation(to, Vector3.up);
+                }
                 PlaceSpeech(cam);
                 if (_speech != null && _speech.activeSelf && !thinking && Time.unscaledTime > _until)
                 {

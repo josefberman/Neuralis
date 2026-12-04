@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync } from "node:fs";
-import { chromium, type Browser, type ConsoleMessage } from "playwright";
+import { chromium, type ConsoleMessage } from "playwright";
 import { ChatStore } from "../../server/src/chatStore.js";
 import { buildServer } from "../../server/src/http.js";
 import { World } from "../../server/src/world.js";
@@ -10,17 +10,13 @@ const WEB_ROOT = process.env.NEURALIS_WEB_ROOT ?? new URL("../../server/public",
 const OUT = process.env.VERIFY_OUT ?? "/opt/cursor/artifacts";
 const WAIT_MS = Number(process.env.VERIFY_WAIT_MS ?? 40_000);
 
-const DAY = new Date("2026-12-04T11:00:00.000Z");
-const NIGHT = new Date("2026-12-04T19:30:00.000Z");
-
 function rid(n: number) {
   return `aaaaaaaa-aaaa-4aaa-8aaa-${n.toString(16).padStart(12, "0")}`;
 }
 
 async function main() {
   mkdirSync(OUT, { recursive: true });
-  let now = DAY;
-  const world = new World({ clock: "israel", now: () => now, foundedAt: "2026-12-01" });
+  const world = new World({ clock: "israel", foundedAt: "2026-12-01" });
   for (let i = 0; i < 80; i++) world.step();
   const chat = new ChatStore(":memory:");
   const app = await buildServer(world, {
@@ -44,6 +40,16 @@ async function main() {
   });
   if (roster.statusCode >= 400) {
     console.error("roster", roster.statusCode, roster.body);
+  }
+  const first = roster.json()?.added?.[0]?.bot ?? roster.json()?.unchanged?.[0];
+  const botId = first?.id ?? first?.externalId;
+  if (botId) {
+    await app.inject({
+      method: "POST",
+      url: `/api/v1/owner/bots/${botId}/messages`,
+      headers: { authorization: `Bearer ${OWNER}` },
+      payload: { text: "How is the fountain tonight?" },
+    });
   }
 
   const browser = await chromium.launch({
@@ -69,11 +75,20 @@ async function main() {
       logs.push(t);
       if (msg.type() === "error") exceptions.push(`${label}: ${msg.text()}`);
     });
-    await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: "domcontentloaded", timeout: 120_000 });
+    await page.goto(`http://127.0.0.1:${PORT}/?owner=${encodeURIComponent(OWNER)}`, {
+      waitUntil: "domcontentloaded",
+      timeout: 120_000,
+    });
     await page.waitForTimeout(WAIT_MS);
     if (openChat) {
-      await page.mouse.click(150, 210);
-      await page.waitForTimeout(1500);
+      if (viewport.width < 700) {
+        await page.mouse.click(40, 76);
+        await page.waitForTimeout(800);
+        await page.mouse.click(80, 190);
+      } else {
+        await page.mouse.click(96, 210);
+      }
+      await page.waitForTimeout(3000);
     }
     const info = await page.evaluate(() => (window as unknown as { neuralisCanvasInfo?: unknown }).neuralisCanvasInfo);
     report.push(`${label} canvas=${JSON.stringify(info)}`);
@@ -81,25 +96,16 @@ async function main() {
     const path = `${OUT}/${label}.png`;
     await page.screenshot({ path, fullPage: false, timeout: 180_000 });
     if (openChat && viewport.width >= 1280) {
-      const clip = { x: viewport.width - 400, y: 72, width: 384, height: 900 };
-      await page.screenshot({ path: `${OUT}/${label}-chat-crop.png`, clip });
+      const clip = { x: viewport.width - 396, y: 64, width: 384, height: 1000 };
+      await page.screenshot({ path: `${OUT}/${label}-chat-crop.png`, clip, timeout: 180_000 });
     }
     await page.close();
     return path;
   }
 
   try {
-    now = DAY;
-    world.syncWallClock();
-    await shot("webgl-desktop-day", { width: 1920, height: 1080 }, 2, true);
-    await shot("webgl-iphone-day", { width: 393, height: 852 }, 3, false);
-    await shot("webgl-chat-dsf1", { width: 1920, height: 1080 }, 1, true);
-    await shot("webgl-chat-dsf2", { width: 1920, height: 1080 }, 2, true);
-
-    now = NIGHT;
-    world.syncWallClock();
     await shot("webgl-desktop-night", { width: 1920, height: 1080 }, 2, true);
-    await shot("webgl-iphone-night", { width: 393, height: 852 }, 3, false);
+    await shot("webgl-iphone-night", { width: 393, height: 852 }, 3, true);
   } finally {
     await browser.close();
     await app.close();

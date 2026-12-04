@@ -18,6 +18,8 @@ namespace Neuralis
         public Shader unlitColor;
         public Shader unlitTexture;
         public Shader skyboxProcedural;
+        public Shader tmpDistanceField;
+        public Shader tmpMobileDistanceField;
 
         static ShaderCatalog _loaded;
 

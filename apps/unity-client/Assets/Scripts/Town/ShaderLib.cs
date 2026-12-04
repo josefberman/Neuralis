@@ -35,6 +35,9 @@ namespace Neuralis
         public static Shader SkyboxProcedural => Pick(Cat()?.skyboxProcedural, "Shaders/SkyboxProcedural",
             "Skybox/Procedural");
 
+        public static Shader TmpDistanceField => Pick(Cat()?.tmpDistanceField, "Shaders/TmpDistanceField",
+            "TextMeshPro/Distance Field", "TextMeshPro/Mobile/Distance Field");
+
         public static Shader Error =>
             Shader.Find("Hidden/InternalErrorShader")
             ?? Shader.Find("Sprites/Default")

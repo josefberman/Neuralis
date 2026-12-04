@@ -213,14 +213,33 @@ namespace Neuralis
 
             if (world == null || world.map == null)
                 Debug.LogWarning("SnapshotJson: map missing. jsonLen=" + json.Length + " head=" + json.Substring(0, Math.Min(180, json.Length)));
+            if (world != null) Normalize(world);
             return world != null && world.map != null ? world : null;
+        }
+
+        public static void Normalize(WorldSnapshot world)
+        {
+            if (world == null) return;
+            world.residents ??= System.Array.Empty<Resident>();
+            world.places ??= System.Array.Empty<Place>();
+            world.chats ??= System.Array.Empty<ChatLine>();
+            if (world.map != null) world.map.tiles ??= System.Array.Empty<string>();
+            foreach (var r in world.residents)
+            {
+                if (r == null) continue;
+                r.path ??= System.Array.Empty<Vec2>();
+                r.memory ??= System.Array.Empty<MemoryLine>();
+            }
+            foreach (var p in world.places)
+            {
+                if (p == null) continue;
+                p.occupantIds ??= System.Array.Empty<string>();
+            }
         }
 
         public static string Sanitize(string json)
         {
-            // JsonUtility rejects null for strings; leave arrays/objects as [] / {}.
-            json = System.Text.RegularExpressions.Regex.Replace(json, @":\s*null(?=\s*[,}\]])", ":\"\"");
-            return json;
+            return json ?? "";
         }
     }
 }
