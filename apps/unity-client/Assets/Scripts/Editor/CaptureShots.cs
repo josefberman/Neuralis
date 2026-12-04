@@ -74,7 +74,7 @@ namespace Neuralis.Editor
             iso.SetView(new Vector3(38f, 0.7f, 46f), -72f * Mathf.Deg2Rad, 17.8f, 8.2f);
             Write(iso, Path.Combine(dir, "street-toward-gate.png"));
 
-            iso.SetView(new Vector3(38f, 0.6f, 38.2f), -32f * Mathf.Deg2Rad, 12.5f, 12f);
+            iso.SetView(new Vector3(38f, 0.9f, 38.2f), -28f * Mathf.Deg2Rad, 13f, 14f);
             Write(iso, Path.Combine(dir, "closeup-fountain.png"));
 
             iso.SetView(new Vector3(32.5f, 0.5f, 42.5f), 22f * Mathf.Deg2Rad, 12f, 9.5f);

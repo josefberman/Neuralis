@@ -83,8 +83,6 @@ Shader "Neuralis/BuildingTwoTone"
                 float3 albedo = lerp(_WallColor.rgb, _RoofColor.rgb, saturate(roof));
                 if (isDark > 0.5)
                     albedo = lerp(tex, float3(0.28, 0.40, 0.52), 0.55);
-                if (_Night > 0.5 && isDark > 0.5 && i.positionWS.y < _RoofLine - 0.45 && abs(n.y) < 0.22 && chroma < 0.12)
-                    return half4(_WindowGlow.rgb * 1.6, 1);
                 float ndl = saturate(dot(n, light.direction));
                 float3 sh = SampleSH(n);
                 float3 color = albedo * (sh + light.color * ndl * light.shadowAttenuation);

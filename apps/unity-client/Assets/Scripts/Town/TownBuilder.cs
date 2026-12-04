@@ -78,13 +78,8 @@ namespace Neuralis
             var glow = night ? VillageLook.WindowNight : VillageLook.WindowGlass;
             foreach (var r in _root.GetComponentsInChildren<Renderer>())
             {
-                if (r.sharedMaterial != null && r.sharedMaterial.HasProperty("_Night"))
-                {
-                    r.material.SetFloat("_Night", night ? 1f : 0f);
-                    r.material.SetColor("_WindowGlow", VillageLook.WindowNight);
-                }
                 var n = r.name.ToLowerInvariant();
-                if (!(n.Contains("glass") || n.Contains("window") || n.Contains("head"))) continue;
+                if (!(n.Contains("glass") || n.Contains("windowpane") || n.Contains("head"))) continue;
                 r.material.color = glow;
                 if (r.material.HasProperty("_BaseColor")) r.material.SetColor("_BaseColor", glow);
                 if (r.material.HasProperty("_EmissionColor"))
@@ -125,7 +120,7 @@ namespace Neuralis
                 }
                 else light = lamp.GetComponent<Light>();
                 light.color = new Color(1f, 0.72f, 0.32f);
-                light.intensity = night ? 5.2f : 0f;
+                light.intensity = 0f;
             }
         }
 

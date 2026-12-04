@@ -151,12 +151,12 @@ namespace Neuralis
             VillageLook.Cylinder("Basin", 2.65f, 0.48f, stone, root.transform, new Vector3(0f, 0.33f, 0f));
             VillageLook.NoShadow(VillageLook.Cylinder("WaterOuter", 2.48f, 0.07f, water, root.transform, new Vector3(0f, 0.61f, 0f)));
             LipRing(root.transform, 2.58f, 0.16f, 0.1f, 0.62f, VillageLook.Flat(VillageLook.CreamShadow, 0.12f), "Rim");
-            VillageLook.Cylinder("Inner", 0.95f, 0.72f, stone, root.transform, new Vector3(0f, 0.7f, 0f));
-            VillageLook.Cylinder("Bowl", 1.28f, 0.16f, stone, root.transform, new Vector3(0f, 1.10f, 0f));
+            VillageLook.NoShadow(VillageLook.Cylinder("Inner", 0.95f, 0.72f, stone, root.transform, new Vector3(0f, 0.7f, 0f)));
+            VillageLook.NoShadow(VillageLook.Cylinder("Bowl", 1.28f, 0.16f, stone, root.transform, new Vector3(0f, 1.10f, 0f)));
             VillageLook.NoShadow(VillageLook.Cylinder("WaterInner", 1.16f, 0.06f, water, root.transform, new Vector3(0f, 1.22f, 0f)));
             LipRing(root.transform, 1.24f, 0.14f, 0.08f, 1.22f, VillageLook.Flat(VillageLook.CreamShadow, 0.12f), "BowlRim");
 
-            CubeTree(root.transform, new Vector3(0f, 1.12f, 0f), 1.05f);
+            VillageLook.NoShadow(CubeTree(root.transform, new Vector3(0f, 1.12f, 0f), 1.05f));
             return root;
         }
 
@@ -224,11 +224,11 @@ namespace Neuralis
                 var h = Hash(i * 17.3f + pos.x);
                 var h2 = Hash(i * 9.1f + pos.z);
                 var h3 = Hash(i * 5.7f + scale);
-                var local = new Vector3((h - 0.5f) * 2.4f, (h2 - 0.45f) * 0.7f, (h3 - 0.5f) * 1.2f);
-                var d = 0.7f + h * 0.7f;
+                var local = new Vector3((h - 0.5f) * 2.6f, 0.15f + h2 * 0.35f, (h3 - 0.5f) * 1.3f);
+                var d = 0.75f + h * 0.65f;
                 VillageLook.Sphere($"Puff_{i}", d, mat, root.transform, local);
             }
-            root.transform.localScale = new Vector3(scale, scale * 0.82f, scale);
+            root.transform.localScale = new Vector3(scale, scale * 0.52f, scale);
             foreach (var r in root.GetComponentsInChildren<Renderer>())
             {
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -410,6 +410,7 @@ namespace Neuralis
                 var go = VillageLook.Box($"{name}_{i}", new Vector3(thickness, height, span), mat, parent,
                     new Vector3(Mathf.Cos(a) * radius, y, Mathf.Sin(a) * radius));
                 go.transform.localRotation = Quaternion.Euler(0f, -a * Mathf.Rad2Deg, 0f);
+                VillageLook.NoShadow(go);
             }
         }
 

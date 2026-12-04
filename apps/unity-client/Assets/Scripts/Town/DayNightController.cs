@@ -72,11 +72,11 @@ namespace Neuralis
                 sun.intensity = night ? 0f : 1.7f;
                 sun.color = night ? Color.black : new Color(1f, 0.93f, 0.82f);
                 sun.shadows = LightShadows.Soft;
-                sun.shadowStrength = night ? 0f : 0.92f;
-                sun.shadowBias = 0.03f;
-                sun.shadowNormalBias = 0.35f;
+                sun.shadowStrength = night ? 0f : 0.78f;
+                sun.shadowBias = 0.02f;
+                sun.shadowNormalBias = 0.12f;
                 // Cinematic low sun from camera-right so plaza shadows run long across the cobble.
-                sun.transform.position = new Vector3(78f, 26f, 8f);
+                sun.transform.position = new Vector3(68f, 40f, 14f);
                 sun.transform.LookAt(new Vector3(38f, 0.4f, 42f));
             }
 

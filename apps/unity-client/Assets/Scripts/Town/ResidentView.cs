@@ -78,7 +78,7 @@ namespace Neuralis
             foreach (var a in _actors.Values)
             {
                 if (a.animator != null) a.animator.Update(seconds);
-                if (a.clip != null) a.clip.SampleAnimation(a.go, 0.28f);
+                if (a.clip != null) a.clip.SampleAnimation(a.go, 0.45f);
                 GroundFeet(a.go);
             }
         }
@@ -89,7 +89,7 @@ namespace Neuralis
             _wired = true;
             if (characterPrefabs != null && characterPrefabs.Length > 0) return;
             var list = new List<GameObject>();
-            foreach (var name in new[] { "Knight", "Barbarian", "Mage", "Rogue" })
+            foreach (var name in new[] { "Barbarian", "Mage", "Rogue", "Knight" })
             {
                 var go = VendorLoader.Model(name + ".glb") ?? VendorLoader.Model(name);
                 if (go != null) list.Add(go);
@@ -106,13 +106,13 @@ namespace Neuralis
             {
                 go = Instantiate(prefab, TownCoords.ResidentWorld(r.position), Quaternion.identity, _root);
                 VillageLook.EnableShadows(go);
+                BindAdventurerLit(go);
                 StripWeapons(go);
-                VillageLook.Recolor(go, TintFor(prefab.name), 0.62f);
                 var anim = go.GetComponentInChildren<Animator>();
                 var want = r.activity == "walking" ? "Walk" : "Idle";
                 PlayClip(anim, want);
-                poseClip = FindAdventurerClip(want) ?? FindAdventurerClip("Idle");
-                if (poseClip != null) poseClip.SampleAnimation(go, 0.28f);
+                poseClip = FindAdventurerClip(want);
+                if (poseClip != null) poseClip.SampleAnimation(go, 0.45f);
                 FitGrounded(go, residentHeight);
             }
             else
@@ -156,13 +156,48 @@ namespace Neuralis
             go.transform.position = p;
         }
 
-        static Color TintFor(string prefabName)
+        static void BindAdventurerLit(GameObject go)
         {
+            var tex = FindAdventurerTexture(go.name);
+            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var mat = new Material(shader);
+            mat.SetColor("_BaseColor", new Color(1.15f, 1.15f, 1.18f, 1f));
+            mat.color = Color.white;
+            if (tex != null)
+            {
+                mat.mainTexture = tex;
+                mat.SetTexture("_BaseMap", tex);
+            }
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0f);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.22f);
+            if (mat.HasProperty("_SpecularHighlights")) mat.SetFloat("_SpecularHighlights", 1f);
+            mat.DisableKeyword("_METALLICSPECGLOSSMAP");
+            mat.EnableKeyword("_SPECULARHIGHLIGHTS_ON");
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+            {
+                r.sharedMaterial = mat;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                r.receiveShadows = true;
+            }
+        }
+
+        static Texture2D FindAdventurerTexture(string prefabName)
+        {
+#if UNITY_EDITOR
             var n = prefabName.ToLowerInvariant();
-            if (n.Contains("knight")) return new Color(0.55f, 0.62f, 0.88f);
-            if (n.Contains("barb")) return new Color(0.86f, 0.48f, 0.32f);
-            if (n.Contains("mage")) return new Color(0.42f, 0.72f, 0.52f);
-            return new Color(0.78f, 0.42f, 0.55f);
+            var want = n.Contains("mage") ? "mage_texture"
+                : n.Contains("rogue") ? "rogue_texture"
+                : n.Contains("barb") ? "barbarian_texture"
+                : "knight_texture";
+            foreach (var guid in AssetDatabase.FindAssets(want + " t:Texture2D"))
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guid);
+                if (path.IndexOf("KayKitAdventurers", System.StringComparison.OrdinalIgnoreCase) < 0) continue;
+                var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+                if (tex != null) return tex;
+            }
+#endif
+            return null;
         }
 
         static void StripWeapons(GameObject go)
@@ -174,7 +209,9 @@ namespace Neuralis
                 if (n.Contains("sword") || n.Contains("bow") || n.Contains("crossbow") || n.Contains("axe")
                     || n.Contains("shield") || n.Contains("weapon") || n.Contains("quiver") || n.Contains("arrow")
                     || n.Contains("dagger") || n.Contains("spear") || n.Contains("hammer") || n.Contains("staff")
-                    || n.Contains("mace") || n.Contains("wand") || n.Contains("scabbard"))
+                    || n.Contains("mace") || n.Contains("wand") || n.Contains("scabbard") || n.Contains("knife")
+                    || n.Contains("mug") || n.Contains("spellbook") || n.Contains("throwable") || n.Contains("offhand")
+                    || n.StartsWith("1h_") || n.StartsWith("2h_") || n.Contains("1h_") || n.Contains("2h_"))
                     t.gameObject.SetActive(false);
             }
         }
@@ -182,7 +219,10 @@ namespace Neuralis
         static AnimationClip FindAdventurerClip(string want)
         {
 #if UNITY_EDITOR
-            var wantL = want.ToLowerInvariant();
+            var prefer = want == "Walk"
+                ? new[] { "Walking_A", "Walking_B", "Walking_C", "Running_A" }
+                : new[] { "Unarmed_Idle", "Idle" };
+            AnimationClip fallback = null;
             foreach (var guid in AssetDatabase.FindAssets("t:AnimationClip"))
             {
                 var path = AssetDatabase.GUIDToAssetPath(guid);
@@ -192,15 +232,19 @@ namespace Neuralis
                 {
                     if (obj is not AnimationClip clip || clip.name.StartsWith("__preview", System.StringComparison.Ordinal))
                         continue;
+                    foreach (var name in prefer)
+                    {
+                        if (string.Equals(clip.name, name, System.StringComparison.OrdinalIgnoreCase))
+                            return clip;
+                    }
                     var n = clip.name.ToLowerInvariant();
-                    if (n.Contains("attack") || n.Contains("chop") || n.Contains("slash") || n.Contains("death")
-                        || n.Contains("hit") || n.Contains("spell"))
+                    if (n.Contains("attack") || n.Contains("t-pose") || n.Contains("death") || n.Contains("2h_"))
                         continue;
-                    if (n.Contains(wantL) || (wantL == "idle" && n.Contains("idle"))
-                        || (wantL == "walk" && (n.Contains("walk") || n.Contains("run"))))
-                        return clip;
+                    if (fallback == null && ((want == "Walk" && n.Contains("walk")) || (want != "Walk" && n == "idle")))
+                        fallback = clip;
                 }
             }
+            return fallback;
 #endif
             return null;
         }

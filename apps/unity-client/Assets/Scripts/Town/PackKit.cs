@@ -84,30 +84,42 @@ namespace Neuralis
             if (baseT != null)
             {
                 var go = PlaceByHeight(baseT, root, new Vector3(x, y, 0f), Quaternion.identity, 1.75f, "Base" + tag);
-                PaintSolid(go, wall);
+                VillageLook.Recolor(go, wall, 0.28f);
                 y += 1.75f;
             }
             if (midT != null)
             {
                 var go = PlaceByHeight(midT, root, new Vector3(x, y, 0f), Quaternion.identity, 1.65f, "Mid" + tag);
-                PaintSolid(go, wall);
+                VillageLook.Recolor(go, wall, 0.28f);
                 y += 1.65f;
             }
             if (topT != null)
             {
                 var go = PlaceByHeight(topT, root, new Vector3(x, y, 0f), Quaternion.identity, 1.35f, "Top" + tag);
-                PaintSolid(go, wall);
+                VillageLook.Recolor(go, wall, 0.22f);
             }
         }
 
         public static void GateTowers(Transform root)
         {
-            var tower = First("tower-square.fbx", "tower-square-top.fbx");
-            if (tower == null) return;
-            var l = PlaceByHeight(tower, root, new Vector3(-4.55f, 0f, 0f), Quaternion.identity, 5.6f, "PackTowerL");
-            var r = PlaceByHeight(tower, root, new Vector3(4.55f, 0f, 0f), Quaternion.identity, 5.3f, "PackTowerR");
-            PaintSolid(l, VillageLook.WallTan);
-            PaintSolid(r, VillageLook.WallTanDeep);
+            var packed = First("building_tower_A_yellow", "building_tower_A_red", "building_tower_B_yellow");
+            if (packed != null)
+            {
+                var l = PlaceFitted(packed, root, new Vector3(-4.7f, 0f, 0f), Quaternion.identity, 4.8f, "PackTowerL");
+                var r = PlaceFitted(packed, root, new Vector3(4.7f, 0f, 0f), Quaternion.identity, 4.8f, "PackTowerR");
+                RecolorRoofWall(l, VillageLook.WallTan, VillageLook.Cream);
+                RecolorRoofWall(r, VillageLook.WallTan, VillageLook.Cream);
+                return;
+            }
+
+            var baseT = First("tower-square-base-border", "tower-square-base-color", "tower-square-base");
+            var midT = First("tower-square-mid-windows", "tower-square-mid-color", "tower-square-mid");
+            var topT = First("tower-square-top-color", "tower-square-top", "tower-square-top-roof");
+            if (baseT == null && midT == null) return;
+            StackTower(root, -4.55f, "L", baseT, midT, topT, VillageLook.WallTan);
+            StackTower(root, 4.55f, "R", baseT, midT, topT, VillageLook.WallTan);
+            var left = root.Find("BaseL");
+            if (left != null) left.name = "PackTowerL";
         }
 
         public static GameObject Wagon(Transform parent, Vector3 pos, Quaternion rot)
