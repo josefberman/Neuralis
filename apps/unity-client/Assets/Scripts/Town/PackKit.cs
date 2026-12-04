@@ -15,7 +15,7 @@ namespace Neuralis
             {
                 var go = PlaceFitted(home, parent, pos, rot, 4.4f, name);
                 RecolorRoofWall(go, wall, roof);
-                if (awning) MaybeAwning(go.transform);
+                DressHouse(go.transform, awning);
                 return go;
             }
 
@@ -35,9 +35,18 @@ namespace Neuralis
             PlaceFitted(winWall ?? side ?? doorWall, root.transform, new Vector3(1.45f, 0f, 0f), Quaternion.Euler(0f, 90f, 0f), 3.2f, "Right");
             PlaceFitted(roofMesh, root.transform, new Vector3(0f, 2.35f, 0f), Quaternion.identity, 4.6f, "Roof");
             RecolorRoofWall(root, wall, roof);
-            MaybeChimney(root.transform, roof);
-            if (awning) MaybeAwning(root.transform);
+            DressHouse(root.transform, awning);
             return root;
+        }
+
+        public static void DressHouse(Transform root, bool awning)
+        {
+            if (root == null) return;
+            MaybeChimney(root, VillageLook.RoofCoral);
+            if (awning) MaybeAwning(root);
+            var dormer = First("Roof_Dormer_RoundTile", "Window_Roof_Wide", "Window_Roof_Thin");
+            if (dormer != null && StylizedKit.Hash(root.position.x * 3.1f) > 0.45f)
+                PlaceFitted(dormer, root, new Vector3(-0.35f, 2.55f, 1.05f), Quaternion.identity, 1.15f, "Dormer");
         }
 
         public static GameObject Gate(Transform parent, Vector3 pos, Quaternion rot)
@@ -105,8 +114,8 @@ namespace Neuralis
             var packed = First("building_tower_A_yellow", "building_tower_A_red", "building_tower_B_yellow");
             if (packed != null)
             {
-                var l = PlaceFitted(packed, root, new Vector3(-4.7f, 0f, 0f), Quaternion.identity, 4.8f, "PackTowerL");
-                var r = PlaceFitted(packed, root, new Vector3(4.7f, 0f, 0f), Quaternion.identity, 4.8f, "PackTowerR");
+                var l = PlaceFitted(packed, root, new Vector3(-3.05f, 0f, 0.05f), Quaternion.identity, 5.2f, "PackTowerL");
+                var r = PlaceFitted(packed, root, new Vector3(3.05f, 0f, 0.05f), Quaternion.identity, 5.2f, "PackTowerR");
                 RecolorRoofWall(l, VillageLook.WallTan, VillageLook.Cream);
                 RecolorRoofWall(r, VillageLook.WallTan, VillageLook.Cream);
                 return;
@@ -116,10 +125,19 @@ namespace Neuralis
             var midT = First("tower-square-mid-windows", "tower-square-mid-color", "tower-square-mid");
             var topT = First("tower-square-top-color", "tower-square-top", "tower-square-top-roof");
             if (baseT == null && midT == null) return;
-            StackTower(root, -4.55f, "L", baseT, midT, topT, VillageLook.WallTan);
-            StackTower(root, 4.55f, "R", baseT, midT, topT, VillageLook.WallTan);
+            StackTower(root, -3.2f, "L", baseT, midT, topT, VillageLook.WallTan);
+            StackTower(root, 3.2f, "R", baseT, midT, topT, VillageLook.WallTan);
             var left = root.Find("BaseL");
             if (left != null) left.name = "PackTowerL";
+        }
+
+        public static GameObject Stall(Transform parent, Vector3 pos, Quaternion rot)
+        {
+            var prefab = First("building_market_red", "building_market_yellow", "building_market_green", "Prop_Wagon");
+            if (prefab == null) return null;
+            var go = PlaceFitted(prefab, parent, pos, rot, 2.15f, "Stall");
+            RecolorRoofWall(go, VillageLook.WallTan, VillageLook.RoofCoral);
+            return go;
         }
 
         public static GameObject Wagon(Transform parent, Vector3 pos, Quaternion rot)

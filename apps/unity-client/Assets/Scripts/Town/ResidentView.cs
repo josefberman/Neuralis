@@ -51,6 +51,7 @@ namespace Neuralis
                 if (actor.animator != null)
                 {
                     var walking = r.activity == "walking";
+                    actor.walking = walking;
                     actor.animator.speed = walking ? 1f : 0.9f;
                     PlayClip(actor.animator, walking ? "Walk" : "Idle");
                 }
@@ -78,7 +79,13 @@ namespace Neuralis
             foreach (var a in _actors.Values)
             {
                 if (a.animator != null) a.animator.Update(seconds);
-                if (a.clip != null) a.clip.SampleAnimation(a.go, 0.45f);
+                if (a.clip != null)
+                {
+                    var t = a.walking ? 0.28f : 0.05f;
+                    if (a.clip.length > 0.01f)
+                        t = a.walking ? a.clip.length * 0.32f : Mathf.Min(0.08f, a.clip.length * 0.12f);
+                    a.clip.SampleAnimation(a.go, t);
+                }
                 GroundFeet(a.go);
             }
         }
@@ -89,7 +96,7 @@ namespace Neuralis
             _wired = true;
             if (characterPrefabs != null && characterPrefabs.Length > 0) return;
             var list = new List<GameObject>();
-            foreach (var name in new[] { "Barbarian", "Mage", "Rogue", "Knight" })
+            foreach (var name in new[] { "Mage", "Barbarian", "Mage", "Barbarian" })
             {
                 var go = VendorLoader.Model(name + ".glb") ?? VendorLoader.Model(name);
                 if (go != null) list.Add(go);
@@ -112,7 +119,8 @@ namespace Neuralis
                 var want = r.activity == "walking" ? "Walk" : "Idle";
                 PlayClip(anim, want);
                 poseClip = FindAdventurerClip(want);
-                if (poseClip != null) poseClip.SampleAnimation(go, 0.45f);
+                if (poseClip != null)
+                    poseClip.SampleAnimation(go, want == "Walk" ? 0.28f : 0.05f);
                 FitGrounded(go, residentHeight);
             }
             else
@@ -128,6 +136,7 @@ namespace Neuralis
                 go = go,
                 animator = go.GetComponentInChildren<Animator>(),
                 clip = poseClip,
+                walking = r.activity == "walking",
             };
         }
 
@@ -161,7 +170,7 @@ namespace Neuralis
             var tex = FindAdventurerTexture(go.name);
             var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
             var mat = new Material(shader);
-            mat.SetColor("_BaseColor", new Color(1.15f, 1.15f, 1.18f, 1f));
+            mat.SetColor("_BaseColor", new Color(1.22f, 1.2f, 1.18f, 1f));
             mat.color = Color.white;
             if (tex != null)
             {
@@ -221,7 +230,7 @@ namespace Neuralis
 #if UNITY_EDITOR
             var prefer = want == "Walk"
                 ? new[] { "Walking_A", "Walking_B", "Walking_C", "Running_A" }
-                : new[] { "Unarmed_Idle", "Idle" };
+                : new[] { "Idle_A", "Idle_B", "Unarmed_Idle", "Looking_Around", "Talking_A", "Idle" };
             AnimationClip fallback = null;
             foreach (var guid in AssetDatabase.FindAssets("t:AnimationClip"))
             {
@@ -285,6 +294,7 @@ namespace Neuralis
             public GameObject go;
             public Animator animator;
             public AnimationClip clip;
+            public bool walking;
             GameObject _speech;
             float _until;
 

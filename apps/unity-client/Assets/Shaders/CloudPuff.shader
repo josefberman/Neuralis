@@ -2,13 +2,12 @@ Shader "Neuralis/CloudPuff"
 {
     Properties
     {
-        _BaseColor ("Color", Color) = (0.96, 0.98, 1, 0.85)
+        _BaseColor ("Color", Color) = (0.97, 0.99, 1, 1)
     }
     SubShader
     {
-        Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Transparent" "RenderType"="Transparent" }
-        Blend SrcAlpha OneMinusSrcAlpha
-        ZWrite Off
+        Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Geometry" "RenderType"="Opaque" }
+        ZWrite On
         Cull Off
         Pass
         {
@@ -39,13 +38,13 @@ Shader "Neuralis/CloudPuff"
             {
                 float3 n = normalize(i.normalWS);
                 float3 view = GetWorldSpaceNormalizeViewDir(i.positionWS);
-                float ndv = abs(dot(n, view));
-                float alpha = saturate(0.75 + ndv * 0.25);
-                if (alpha < 0.08) discard;
+                float ndv = saturate(abs(dot(n, view)));
+                float rim = pow(1.0 - ndv, 2.4);
                 Light light = GetMainLight();
-                float wrap = saturate(dot(n, light.direction) * 0.5 + 0.55);
-                float3 col = _BaseColor.rgb * (0.88 + wrap * 0.18);
-                return half4(col, alpha);
+                float wrap = saturate(dot(n, light.direction) * 0.28 + 0.78);
+                float3 col = _BaseColor.rgb * (0.9 + wrap * 0.12);
+                col = lerp(col, float3(1, 1, 1), rim * 0.45);
+                return half4(col, 1);
             }
             ENDHLSL
         }

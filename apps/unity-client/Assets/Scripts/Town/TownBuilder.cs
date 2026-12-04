@@ -76,20 +76,27 @@ namespace Neuralis
         {
             if (_root == null) return;
             var glow = night ? VillageLook.WindowNight : VillageLook.WindowGlass;
+            var paneGlow = VillageLook.Emissive(VillageLook.WindowNight, 6.5f);
+            var lampGlow = VillageLook.Emissive(new Color(1f, 0.86f, 0.52f), 8f);
             foreach (var r in _root.GetComponentsInChildren<Renderer>())
             {
                 var n = r.name.ToLowerInvariant();
-                if (!(n.Contains("glass") || n.Contains("windowpane") || n.Contains("head"))) continue;
-                r.material.color = glow;
-                if (r.material.HasProperty("_BaseColor")) r.material.SetColor("_BaseColor", glow);
-                if (r.material.HasProperty("_EmissionColor"))
+                var isPane = n.Contains("glass") || n.Contains("windowpane");
+                var isHead = n.Contains("head") || n.Contains("lamphead");
+                if (!isPane && !isHead) continue;
+                if (night)
                 {
-                    r.material.SetColor("_EmissionColor", night ? glow * 8f : Color.black);
-                    r.material.globalIlluminationFlags = night
-                        ? MaterialGlobalIlluminationFlags.RealtimeEmissive
-                        : MaterialGlobalIlluminationFlags.EmissiveIsBlack;
-                    if (night) r.material.EnableKeyword("_EMISSION");
-                    else r.material.DisableKeyword("_EMISSION");
+                    r.sharedMaterial = isHead ? lampGlow : paneGlow;
+                }
+                else
+                {
+                    r.material.color = glow;
+                    if (r.material.HasProperty("_BaseColor")) r.material.SetColor("_BaseColor", glow);
+                    if (r.material.HasProperty("_EmissionColor"))
+                    {
+                        r.material.SetColor("_EmissionColor", Color.black);
+                        r.material.DisableKeyword("_EMISSION");
+                    }
                 }
             }
             foreach (Transform t in _root.GetComponentsInChildren<Transform>(true))
@@ -98,8 +105,8 @@ namespace Neuralis
             }
             foreach (var l in _lamps)
             {
-                l.intensity = night ? 14f : 0f;
-                l.range = night ? 14f : 8f;
+                l.intensity = night ? 18f : 0f;
+                l.range = night ? 16f : 8f;
                 l.color = new Color(1f, 0.72f, 0.38f);
                 l.shadows = LightShadows.Soft;
             }
@@ -224,39 +231,54 @@ namespace Neuralis
             var gatePos = TownCoords.TileWorld(9, 15);
             StylizedKit.GateArch(_root, gatePos, Quaternion.identity);
 
-            StylizedKit.Cloud(_root, new Vector3(26f, 8.4f, 68f), 2.2f);
-            StylizedKit.Cloud(_root, new Vector3(44f, 8.8f, 72f), 1.9f);
-            StylizedKit.Cloud(_root, new Vector3(16f, 8.0f, 66f), 1.7f);
-            StylizedKit.Cloud(_root, new Vector3(36f, 9.2f, 76f), 2.4f);
-            StylizedKit.Cloud(_root, new Vector3(52f, 8.2f, 70f), 1.8f);
+            StylizedKit.Cloud(_root, new Vector3(22f, 14.5f, 56f), 1.6f);
+            StylizedKit.Cloud(_root, new Vector3(40f, 15.2f, 62f), 1.45f);
+            StylizedKit.Cloud(_root, new Vector3(14f, 13.8f, 52f), 1.3f);
+            StylizedKit.Cloud(_root, new Vector3(32f, 16.0f, 66f), 1.7f);
+            StylizedKit.Cloud(_root, new Vector3(46f, 14.6f, 58f), 1.35f);
         }
 
         void DressStreetFillers()
         {
-            // Pack gabled houses along the plaza → south gate so the reference camera
-            // sees a street, not an empty cobble field. Skips server place tiles.
             var occupied = new HashSet<string>
             {
                 "9,9", "9,15", "9,4", "13,4", "13,8", "5,8",
                 "4,4", "6,4", "4,6", "6,6", "12,6", "14,6",
                 "4,10", "6,12", "10,12", "14,12", "4,14", "14,14",
             };
-            var spots = new (int x, int y, float yaw, Color wall, Color roof)[]
+            var spots = new (int x, int y, float yaw, Color wall, Color roof, bool awning)[]
             {
-                (7, 10, 90f, VillageLook.WallSand, VillageLook.RoofTeal),
-                (7, 11, 90f, VillageLook.WallTan, VillageLook.RoofCoral),
-                (7, 13, 90f, VillageLook.WallGray, VillageLook.RoofTeal),
-                (11, 10, -90f, VillageLook.WallSand, VillageLook.RoofCoral),
-                (11, 11, -90f, VillageLook.WallTan, VillageLook.RoofTerracotta),
-                (11, 13, -90f, VillageLook.WallTan, VillageLook.RoofTeal),
+                (7, 9, 90f, VillageLook.WallTan, VillageLook.RoofCoral, true),
+                (7, 10, 90f, VillageLook.WallSand, VillageLook.RoofTeal, false),
+                (7, 11, 90f, VillageLook.WallTan, VillageLook.RoofCoral, true),
+                (7, 12, 90f, VillageLook.WallGray, VillageLook.RoofTerracotta, false),
+                (7, 13, 90f, VillageLook.WallTan, VillageLook.RoofTeal, true),
+                (7, 14, 90f, VillageLook.WallSand, VillageLook.RoofCoral, false),
+                (11, 9, -90f, VillageLook.WallSand, VillageLook.RoofTeal, false),
+                (11, 10, -90f, VillageLook.WallTan, VillageLook.RoofCoral, true),
+                (11, 11, -90f, VillageLook.WallTan, VillageLook.RoofTerracotta, false),
+                (11, 12, -90f, VillageLook.WallGray, VillageLook.RoofTeal, true),
+                (11, 13, -90f, VillageLook.WallSand, VillageLook.RoofCoral, false),
+                (11, 14, -90f, VillageLook.WallTan, VillageLook.RoofTeal, true),
             };
             var n = 0;
             foreach (var s in spots)
             {
                 if (occupied.Contains($"{s.x},{s.y}")) continue;
                 var pos = TownCoords.TileWorld(s.x, s.y);
-                StylizedKit.House(_root, pos, Quaternion.Euler(0f, s.yaw, 0f), s.wall, s.roof, $"Filler_{n++}");
+                if (Mathf.Approximately(s.yaw, 90f)) pos.x += 2.35f;
+                else if (Mathf.Approximately(s.yaw, -90f)) pos.x -= 2.35f;
+                StylizedKit.House(_root, pos, Quaternion.Euler(0f, s.yaw, 0f), s.wall, s.roof, $"Filler_{n++}", s.awning, streetFront: true);
             }
+
+            var plaza = TownCoords.TileWorld(9, 9);
+            StylizedKit.Stall(_root, plaza + new Vector3(-4.6f, 0f, 3.4f), Quaternion.Euler(0f, 90f, 0f));
+            StylizedKit.Stall(_root, plaza + new Vector3(4.8f, 0f, 5.1f), Quaternion.Euler(0f, -90f, 0f));
+            StylizedKit.Stall(_root, plaza + new Vector3(-4.2f, 0f, 8.6f), Quaternion.Euler(0f, 90f, 0f));
+            if (PackKit.Banner(_root, plaza + new Vector3(-4.9f, 0f, 6.4f)) == null)
+                StylizedKit.BannerPole(_root, plaza + new Vector3(-4.9f, 0f, 6.4f));
+            if (PackKit.Banner(_root, plaza + new Vector3(5.1f, 0f, 9.2f)) == null)
+                StylizedKit.BannerPole(_root, plaza + new Vector3(5.1f, 0f, 9.2f));
         }
 
         void SyncPlaces(Place[] places)
@@ -268,7 +290,11 @@ namespace Neuralis
                 if (place.kind == "park") continue;
                 var rot = FaceRoad(place.tile);
                 var pos = TownCoords.TileWorld(place.tile);
-                // Always build the coral/teal stylized kit so vendor hex houses cannot replace the look.
+                var yaw = rot.eulerAngles.y;
+                if (Mathf.Abs(Mathf.DeltaAngle(yaw, 90f)) < 8f) pos.x += 1.4f;
+                else if (Mathf.Abs(Mathf.DeltaAngle(yaw, -90f)) < 8f) pos.x -= 1.4f;
+                else if (Mathf.Abs(Mathf.DeltaAngle(yaw, 0f)) < 8f) pos.z += 1.1f;
+                else if (Mathf.Abs(Mathf.DeltaAngle(yaw, 180f)) < 8f) pos.z -= 1.1f;
                 var root = BuildStylized(place, pos, rot).transform;
                 _places[place.id] = root;
             }
