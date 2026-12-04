@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -5,13 +6,13 @@ namespace Neuralis
 {
     public class TownHud : MonoBehaviour
     {
-        Text _clock;
-        Text _phase;
-        Text _pop;
-        Text _lots;
-        Text _day;
-        Text _status;
-        Text _comms;
+        TMP_Text _clock;
+        TMP_Text _phase;
+        TMP_Text _pop;
+        TMP_Text _lots;
+        TMP_Text _day;
+        TMP_Text _status;
+        TMP_Text _comms;
 
         public void Build(Camera cam = null)
         {
@@ -28,24 +29,34 @@ namespace Neuralis
                 canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             }
             canvas.sortingOrder = 5;
-            var scaler = canvasGo.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1440, 900);
+            VillageChrome.ApplyScaler(canvasGo.GetComponent<CanvasScaler>());
 
-            var bar = Strip(canvasGo.transform, "TopBar", new Vector2(0, -8), new Vector2(1400, 56), new Color(1f, 0.97f, 0.93f, 0.94f));
-            _day = Label(bar, "Day", "DAY  1", 80);
-            _clock = Label(bar, "Clock", "08:00", 220);
-            _phase = Label(bar, "Phase", "Morning", 400);
-            _pop = Label(bar, "Pop", "POP  0", 620);
-            _lots = Label(bar, "Lots", "LOTS  12", 780);
-            _status = Label(bar, "Status", "Connecting…", 1100);
+            var bar = Strip(canvasGo.transform, "TopBar", new Color(1f, 0.97f, 0.93f, 0.94f));
+            _day = Label(bar, "Date", "—", 72);
+            _clock = Label(bar, "Clock", "08:00", 64);
+            _phase = Label(bar, "Phase", "Morning", 72);
+            _pop = Label(bar, "Pop", "POP  0", 72);
+            _lots = Label(bar, "Lots", "LOTS  12", 80);
+            _status = Label(bar, "Status", "Connecting…", 88);
 
-            var comms = Strip(canvasGo.transform, "Comms", new Vector2(16, 96), new Vector2(720, 36), new Color(1f, 0.97f, 0.93f, 0.0f));
-            comms.GetComponent<Image>().enabled = false;
-            var c = Label(comms, "Line", "COMMS", 0);
-            c.alignment = TextAnchor.MiddleLeft;
+            var commsGo = new GameObject("Comms", typeof(RectTransform), typeof(TextMeshProUGUI));
+            commsGo.transform.SetParent(canvasGo.transform, false);
+            var commsRt = commsGo.GetComponent<RectTransform>();
+            commsRt.anchorMin = new Vector2(0f, 1f);
+            commsRt.anchorMax = new Vector2(1f, 1f);
+            commsRt.pivot = new Vector2(0f, 1f);
+            commsRt.offsetMin = new Vector2(16f, -92f);
+            commsRt.offsetMax = new Vector2(-16f, -58f);
+            var c = commsGo.GetComponent<TextMeshProUGUI>();
+            var commsFont = VillageChrome.TmpFont();
+            if (commsFont != null) c.font = commsFont;
             c.fontSize = 16;
+            c.enableAutoSizing = false;
+            c.alignment = TextAlignmentOptions.MidlineLeft;
             c.color = new Color(0.35f, 0.32f, 0.42f);
+            c.text = "COMMS";
+            c.overflowMode = TextOverflowModes.Overflow;
+            c.raycastTarget = false;
             _comms = c;
         }
 
@@ -58,10 +69,11 @@ namespace Neuralis
         {
             if (world == null) return;
             var minutes = Mathf.FloorToInt(world.timeOfDay);
-            var h = Mathf.FloorToInt((minutes % 1440 + 1440) % 1440 / 60f);
-            var m = ((minutes % 1440) + 1440) % 1440 % 60;
+            var wrapped = (minutes % 1440 + 1440) % 1440;
+            var h = wrapped / 60;
+            var m = wrapped % 60;
             if (_clock != null) _clock.text = $"{h:00}:{m:00}";
-            if (_day != null) _day.text = $"DAY  {world.day}";
+            if (_day != null) _day.text = FormatDate(world.date);
             if (_phase != null) _phase.text = phase;
             var awake = 0;
             if (world.residents != null)
@@ -80,37 +92,57 @@ namespace Neuralis
             }
         }
 
-        static RectTransform Strip(Transform parent, string name, Vector2 anchored, Vector2 size, Color color)
+        static string FormatDate(string iso)
         {
-            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            if (string.IsNullOrEmpty(iso) || iso.Length < 10) return iso ?? "";
+            var months = new[] { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+            if (!int.TryParse(iso.Substring(5, 2), out var month) || month < 1 || month > 12) return iso;
+            if (!int.TryParse(iso.Substring(8, 2), out var day)) return iso;
+            return $"{day} {months[month - 1]}";
+        }
+
+        static RectTransform Strip(Transform parent, string name, Color color)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(HorizontalLayoutGroup));
             go.transform.SetParent(parent, false);
             var rt = go.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0.5f, 1f);
-            rt.anchorMax = new Vector2(0.5f, 1f);
+            rt.anchorMin = new Vector2(0f, 1f);
+            rt.anchorMax = new Vector2(1f, 1f);
             rt.pivot = new Vector2(0.5f, 1f);
-            rt.anchoredPosition = anchored;
-            rt.sizeDelta = size;
+            rt.offsetMin = new Vector2(12f, -56f);
+            rt.offsetMax = new Vector2(-12f, -8f);
             go.GetComponent<Image>().color = color;
+            var layout = go.GetComponent<HorizontalLayoutGroup>();
+            layout.padding = new RectOffset(16, 16, 6, 6);
+            layout.spacing = 12;
+            layout.childAlignment = TextAnchor.MiddleLeft;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = true;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
             return rt;
         }
 
-        static Text Label(Transform parent, string name, string value, float x)
+        static TMP_Text Label(Transform parent, string name, string value, float minWidth)
         {
-            var go = new GameObject(name, typeof(RectTransform), typeof(Text));
+            var go = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI), typeof(LayoutElement));
             go.transform.SetParent(parent, false);
-            var rt = go.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0f, 0f);
-            rt.anchorMax = new Vector2(0f, 1f);
-            rt.pivot = new Vector2(0f, 0.5f);
-            rt.anchoredPosition = new Vector2(x, 0f);
-            rt.sizeDelta = new Vector2(160f, 0f);
-            var t = go.GetComponent<Text>();
-            t.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            t.fontSize = 18;
+            var le = go.GetComponent<LayoutElement>();
+            le.minWidth = minWidth;
+            le.preferredWidth = minWidth;
+            le.flexibleWidth = name == "Status" ? 1f : 0f;
+            var t = go.GetComponent<TextMeshProUGUI>();
+            var font = VillageChrome.TmpFont();
+            if (font != null) t.font = font;
+            t.fontSize = 20;
+            t.enableAutoSizing = false;
             t.color = new Color(0.22f, 0.38f, 0.32f);
-            t.alignment = TextAnchor.MiddleLeft;
+            t.alignment = TextAlignmentOptions.MidlineLeft;
             t.text = value;
-            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            t.overflowMode = TextOverflowModes.Overflow;
+            t.enableWordWrapping = false;
+            t.raycastTarget = false;
+            t.extraPadding = true;
             return t;
         }
     }

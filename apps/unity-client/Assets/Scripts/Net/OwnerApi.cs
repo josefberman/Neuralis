@@ -8,19 +8,25 @@ namespace Neuralis
 {
     public class OwnerApi
     {
-        public string BaseUrl = "http://127.0.0.1:8787";
+        public string BaseUrl = OriginUrls.LocalHttp;
         public string OwnerToken = "";
 
         public static OwnerApi FromPrefs()
         {
-            var http = PlayerPrefs.GetString("neuralis.http", "http://127.0.0.1:8787");
+            var http = PlayerPrefs.GetString("neuralis.http", "");
             var token = PlayerPrefs.GetString("neuralis.ownerToken", "");
             var envToken = Environment.GetEnvironmentVariable("NEURALIS_OWNER_TOKEN");
             if (string.IsNullOrEmpty(token) && !string.IsNullOrEmpty(envToken))
                 token = envToken;
+            if (string.IsNullOrEmpty(token))
+            {
+                var q = OriginUrls.QueryParam("owner");
+                if (string.IsNullOrEmpty(q)) q = OriginUrls.QueryParam("token");
+                if (!string.IsNullOrEmpty(q)) token = q;
+            }
             var envHttp = Environment.GetEnvironmentVariable("NEURALIS_HTTP");
             if (!string.IsNullOrEmpty(envHttp)) http = envHttp;
-            return new OwnerApi { BaseUrl = (http ?? "").TrimEnd('/'), OwnerToken = token ?? "" };
+            return new OwnerApi { BaseUrl = OriginUrls.ResolveHttp(http), OwnerToken = token ?? "" };
         }
 
         public void SavePrefs()
@@ -41,7 +47,7 @@ namespace Neuralis
         Task<string> Send(string method, string path, string json)
         {
             var tcs = new TaskCompletionSource<string>();
-            var url = BaseUrl.TrimEnd('/') + path;
+            var url = string.IsNullOrEmpty(BaseUrl) ? path : BaseUrl.TrimEnd('/') + path;
             UnityWebRequest req;
             if (method == "GET") req = UnityWebRequest.Get(url);
             else if (method == "DELETE")
@@ -103,6 +109,7 @@ namespace Neuralis
     [Serializable]
     public class MessagesResponse
     {
+        public ChatConversation conversation;
         public ChatMessageDto[] messages;
     }
 

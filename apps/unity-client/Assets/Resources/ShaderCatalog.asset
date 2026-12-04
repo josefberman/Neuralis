@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 284680b8d8a4579a4a22da526bfd8fc0, type: 3}
+  m_Name: ShaderCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::Neuralis.ShaderCatalog
+  urpLit: {fileID: 4800000, guid: 933532a4fcc9baf4fa0491de14d08ed7, type: 3}
+  urpUnlit: {fileID: 4800000, guid: 650dd9526735d5b46b79224bc6e94025, type: 3}
+  buildingTwoTone: {fileID: 4800000, guid: 4957f5482caa56e268731565bab53a1c, type: 3}
+  waterLit: {fileID: 4800000, guid: 7e9aa706993b43fe2a015b1dc848e449, type: 3}
+  skyGradient: {fileID: 4800000, guid: d0d21e7c6a7ecf86c91e3b1a8607d3ea, type: 3}
+  cloudPuff: {fileID: 4800000, guid: 72016b14738d37138adcbe796c437263, type: 3}
+  unlitColor: {fileID: 10755, guid: 0000000000000000f000000000000000, type: 0}
+  unlitTexture: {fileID: 10752, guid: 0000000000000000f000000000000000, type: 0}
+  skyboxProcedural: {fileID: 106, guid: 0000000000000000f000000000000000, type: 0}
+  tmpDistanceField: {fileID: 4800000, guid: 68e6db2ebdc24f95958faec2be5558d6, type: 3}
+  tmpMobileDistanceField: {fileID: 4800000, guid: fe393ace9b354375a9cb14cdbbc28be4, type: 3}

@@ -80,6 +80,8 @@ export type BotMessage =
   | { type: "error"; error: string }
   | { type: "village_message"; payload: VillageWebhookPayload };
 
+export type ChatMessageSource = "village" | "app";
+
 export interface ChatMessage {
   id: string;
   conversationId: string;
@@ -90,6 +92,12 @@ export interface ChatMessage {
   images: string[];
   createdAt: number;
   peerBotId?: string;
+  /** Where the line was written. Village chat vs Grok Bot app import. */
+  source?: ChatMessageSource;
+  /** App message id. Unique per conversation; used for idempotent imports. */
+  externalId?: string;
+  /** Village-origin id so an outbound sync can skip lines it already sent. */
+  originId?: string;
 }
 
 export interface PublicBot {

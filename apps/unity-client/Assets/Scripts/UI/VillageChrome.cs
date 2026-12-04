@@ -1,3 +1,5 @@
+using System;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -20,12 +22,41 @@ namespace Neuralis
 
         static Sprite _round;
         static Sprite _roundSoft;
-        static Font _font;
+        static TMP_FontAsset _tmpFont;
 
-        public static Font Font()
+        public static TMP_FontAsset TmpFont()
         {
-            if (_font == null) _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            return _font;
+            if (_tmpFont != null) return _tmpFont;
+            _tmpFont = Resources.Load<TMP_FontAsset>("Fonts/LiberationSans SDF")
+                       ?? Resources.Load<TMP_FontAsset>("LiberationSans SDF")
+                       ?? Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF")
+                       ?? TMP_Settings.defaultFontAsset;
+            if (_tmpFont == null)
+            {
+                try
+                {
+                    var builtin = Resources.GetBuiltinResource<Font>("Arial.ttf")
+                                  ?? Font.CreateDynamicFontFromOSFont(new[] { "Liberation Sans", "Arial", "Helvetica" }, 32);
+                    if (builtin != null)
+                        _tmpFont = TMP_FontAsset.CreateFontAsset(builtin);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning("TMP CreateFontAsset: " + e.Message);
+                }
+            }
+            if (_tmpFont == null)
+                Debug.LogError("Neuralis: no TMP font asset in this player");
+            return _tmpFont;
+        }
+
+        public static void ApplyScaler(CanvasScaler scaler)
+        {
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 0.5f;
+            scaler.referencePixelsPerUnit = 100f;
         }
 
         public static Sprite Round(bool soft = false)
@@ -82,22 +113,68 @@ namespace Neuralis
             return img;
         }
 
-        public static Text Label(Transform parent, string name, string value, int size, Color color, TextAnchor align = TextAnchor.MiddleLeft)
+        public static TextMeshProUGUI Label(Transform parent, string name, string value, int size, Color color, TextAnchor align = TextAnchor.MiddleLeft)
         {
-            var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
+            var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer));
             go.transform.SetParent(parent, false);
-            var t = go.GetComponent<Text>();
-            t.font = Font();
+            TextMeshProUGUI t;
+            try
+            {
+                t = go.AddComponent<TextMeshProUGUI>();
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("TMP add: " + e.Message);
+                t = go.GetComponent<TextMeshProUGUI>() ?? go.AddComponent<TextMeshProUGUI>();
+            }
+            var font = TmpFont();
+            if (font != null)
+            {
+                try
+                {
+                    t.font = font;
+                    if (font.material != null) t.fontSharedMaterial = font.material;
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning("TMP font: " + e.Message);
+                }
+            }
             t.fontSize = size;
+            t.enableAutoSizing = false;
             t.color = color;
-            t.alignment = align;
-            t.text = value;
-            t.horizontalOverflow = HorizontalWrapMode.Wrap;
-            t.verticalOverflow = VerticalWrapMode.Overflow;
-            t.alignByGeometry = false;
-            t.supportRichText = true;
+            t.alignment = ToTmpAlign(align);
+            t.enableWordWrapping = true;
+            t.overflowMode = TextOverflowModes.Overflow;
+            t.richText = true;
             t.raycastTarget = false;
+            t.extraPadding = true;
+            try
+            {
+                t.text = value ?? "";
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("TMP set text: " + e.Message);
+            }
             return t;
+        }
+
+        public static TextAlignmentOptions ToTmpAlign(TextAnchor align)
+        {
+            switch (align)
+            {
+                case TextAnchor.UpperLeft: return TextAlignmentOptions.TopLeft;
+                case TextAnchor.UpperCenter: return TextAlignmentOptions.Top;
+                case TextAnchor.UpperRight: return TextAlignmentOptions.TopRight;
+                case TextAnchor.MiddleLeft: return TextAlignmentOptions.MidlineLeft;
+                case TextAnchor.MiddleCenter: return TextAlignmentOptions.Center;
+                case TextAnchor.MiddleRight: return TextAlignmentOptions.MidlineRight;
+                case TextAnchor.LowerLeft: return TextAlignmentOptions.BottomLeft;
+                case TextAnchor.LowerCenter: return TextAlignmentOptions.Bottom;
+                case TextAnchor.LowerRight: return TextAlignmentOptions.BottomRight;
+                default: return TextAlignmentOptions.MidlineLeft;
+            }
         }
 
         public static Button Btn(Transform parent, string name, string caption, Color bg, Color fg)
@@ -115,24 +192,27 @@ namespace Neuralis
             return btn;
         }
 
-        public static InputField Field(Transform parent, string name, string placeholder, bool multi)
+        public static TMP_InputField Field(Transform parent, string name, string placeholder, bool multi)
         {
             var img = Panel(parent, name, Cream);
-            var input = img.gameObject.AddComponent<InputField>();
+            var input = img.gameObject.AddComponent<TMP_InputField>();
             var text = Label(img.transform, "Text", "", 16, Ink);
             var ph = Label(img.transform, "Placeholder", placeholder, 16, new Color(Muted.r, Muted.g, Muted.b, 0.55f));
             Stretch(text.rectTransform, 10, 8, 10, 8);
             Stretch(ph.rectTransform, 10, 8, 10, 8);
-            text.supportRichText = false;
-            text.horizontalOverflow = HorizontalWrapMode.Wrap;
-            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.richText = false;
+            text.enableWordWrapping = multi;
             text.raycastTarget = true;
             ph.raycastTarget = false;
+            input.textViewport = img.rectTransform;
             input.textComponent = text;
             input.placeholder = ph;
-            input.lineType = multi ? InputField.LineType.MultiLineNewline : InputField.LineType.SingleLine;
+            input.lineType = multi ? TMP_InputField.LineType.MultiLineNewline : TMP_InputField.LineType.SingleLine;
             input.customCaretColor = true;
             input.caretColor = Teal;
+            var f = TmpFont();
+            if (f != null) input.fontAsset = f;
+            input.pointSize = 16;
             return input;
         }
 

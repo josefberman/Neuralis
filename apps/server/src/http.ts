@@ -22,11 +22,12 @@ import {
   parseExternalId,
   parseModel,
   publicBot,
+  restoreDemos,
   sanitizeColor,
   syncRoster,
   upsertByExternalId,
 } from "./bots.js";
-import { ChatStore } from "./chatStore.js";
+import { ChatStore, type ImportMessage } from "./chatStore.js";
 import { observe } from "./observe.js";
 import { buildWebhookPayload, deliverWebhook } from "./webhooks.js";
 import type { World } from "./world.js";
@@ -36,6 +37,7 @@ export interface ServerOptions {
   chat: ChatStore;
   publicBase: string;
   webRoot?: string;
+  onPersist?: () => void;
 }
 
 type Client = { send: (s: string) => void };
@@ -75,6 +77,14 @@ export async function buildServer(world: World, opts?: ServerOptions) {
     profile.lastSeenAt = Date.now();
   }
 
+  function persist(): void {
+    opts?.onPersist?.();
+  }
+
+  function emitDisplaced(rows: { id: string; name?: string }[]): void {
+    for (const row of rows) emit({ type: "bot_removed", botId: row.id });
+  }
+
   app.get("/health", async () => ({ ok: true, tick: world.tick, clock: world.clock() }));
 
   app.get("/api/v1/world", async () => world.snapshot());
@@ -84,6 +94,7 @@ export async function buildServer(world: World, opts?: ServerOptions) {
     try {
       const created = createAgent(world, { name: body.name, color: body.color });
       emit({ type: "bot_upsert", bot: publicBot(world, created.resident, created.profile) });
+      persist();
       return { apiKey: created.apiKey, resident: created.resident, home: created.home };
     } catch (err) {
       const status = (err as { statusCode?: number }).statusCode ?? 400;
@@ -174,16 +185,27 @@ export async function buildServer(world: World, opts?: ServerOptions) {
         chat.purgeBot(row.id);
         emit({ type: "bot_removed", botId: row.id });
       }
+      emitDisplaced(result.displaced);
       for (const row of result.added) emit({ type: "bot_upsert", bot: row.bot });
       for (const bot of result.updated) emit({ type: "bot_upsert", bot });
       emit({ type: "roster_sync", syncedAt: world.lastRosterSyncAt });
-      return {
+      persist();
+      const bodyOut = {
         syncedAt: world.lastRosterSyncAt,
         added: result.added.map((r) => ({ bot: r.bot, apiKey: r.apiKey })),
         updated: result.updated,
         removed: result.removed,
         unchanged: result.unchanged,
+        skipped: result.skipped,
       };
+      if (result.skipped.length) {
+        return reply.code(409).send({
+          error: `No vacant houses left in town; ${result.skipped.length} bot(s) did not fit`,
+          external_ids: result.skipped.map((s) => s.external_id),
+          ...bodyOut,
+        });
+      }
+      return bodyOut;
     } catch (err) {
       const status = (err as { statusCode?: number }).statusCode ?? 400;
       return reply.code(status).send({ error: err instanceof Error ? err.message : "sync failed" });
@@ -200,8 +222,10 @@ export async function buildServer(world: World, opts?: ServerOptions) {
         name: body.name,
         description: body.description,
       });
+      if (result.displaced) emitDisplaced([{ id: result.displaced.id }]);
       emit({ type: "bot_upsert", bot: result.bot });
       emit({ type: "roster_sync", syncedAt: world.lastRosterSyncAt });
+      persist();
       return {
         syncedAt: world.lastRosterSyncAt,
         created: result.created,
@@ -224,9 +248,11 @@ export async function buildServer(world: World, opts?: ServerOptions) {
       const name = found.resident.name;
       deleteAgent(world, id);
       chat.purgeBot(id);
+      restoreDemos(world);
       world.lastRosterSyncAt = Date.now();
       emit({ type: "bot_removed", botId: id });
       emit({ type: "roster_sync", syncedAt: world.lastRosterSyncAt });
+      persist();
       return { ok: true, removed: { id, externalId: parseExternalId(externalId), name } };
     } catch (err) {
       const status = (err as { statusCode?: number }).statusCode ?? 400;
@@ -246,7 +272,9 @@ export async function buildServer(world: World, opts?: ServerOptions) {
         externalId: body.external_id,
         brain: parseBrain(body.brain),
       });
+      if (created.displaced) emitDisplaced([{ id: created.displaced.id }]);
       emit({ type: "bot_upsert", bot: publicBot(world, created.resident, created.profile) });
+      persist();
       return {
         apiKey: created.apiKey,
         bot: publicBot(world, created.resident, created.profile),
@@ -286,7 +314,9 @@ export async function buildServer(world: World, opts?: ServerOptions) {
     const { id } = req.params as { id: string };
     if (!deleteAgent(world, id)) return reply.code(404).send({ error: "Bot not found" });
     chat.purgeBot(id);
+    restoreDemos(world);
     emit({ type: "bot_removed", botId: id });
+    persist();
     return { ok: true };
   });
 
@@ -399,6 +429,41 @@ export async function buildServer(world: World, opts?: ServerOptions) {
       });
     }
     return { conversation: conv, message };
+  });
+
+  app.post("/api/v1/owner/bots/:id/import", async (req, reply) => {
+    if (!requireOwner(req, reply, ownerToken)) return;
+    const { id } = req.params as { id: string };
+    const resident = world.residents.get(id);
+    if (!resident || resident.kind !== "agent") return reply.code(404).send({ error: "Bot not found" });
+    const body = (req.body ?? {}) as { messages?: unknown };
+    if (!Array.isArray(body.messages)) return reply.code(400).send({ error: "messages is required" });
+    if (body.messages.length > 500) {
+      return reply.code(400).send({ error: "at most 500 messages per call" });
+    }
+    const conv = chat.ownerConversation(id);
+    const { inserted, skipped } = chat.importAppMessages(conv.id, body.messages as ImportMessage[], {
+      botId: id,
+      botName: resident.name,
+    });
+    for (const message of inserted) {
+      emit({ type: "chat_message", conversationId: conv.id, message });
+    }
+    return { conversation: conv, inserted: inserted.length, skipped };
+  });
+
+  app.get("/api/v1/owner/bots/:id/sync-state", async (req, reply) => {
+    if (!requireOwner(req, reply, ownerToken)) return;
+    const { id } = req.params as { id: string };
+    const resident = world.residents.get(id);
+    if (!resident || resident.kind !== "agent") return reply.code(404).send({ error: "Bot not found" });
+    const conv = chat.ownerConversation(id);
+    const latest = chat.latestAppImport(conv.id);
+    return {
+      conversation_id: conv.id,
+      created_at: latest?.createdAt ?? null,
+      external_id: latest?.externalId ?? null,
+    };
   });
 
   // --- bot chat ---
@@ -701,10 +766,28 @@ const MIME: Record<string, string> = {
   ".bundle": "application/octet-stream",
 };
 
+function mimeFor(filePath: string): string {
+  const ext = extname(filePath).toLowerCase();
+  if (ext === ".br" || ext === ".gz" || ext === ".unityweb") {
+    return MIME[extname(filePath.slice(0, -ext.length)).toLowerCase()] ?? "application/octet-stream";
+  }
+  return MIME[ext] ?? "application/octet-stream";
+}
+
+function contentEncodingFor(ext: string): string | null {
+  if (ext === ".br" || ext === ".unityweb") return "br";
+  if (ext === ".gz") return "gzip";
+  return null;
+}
+
 function serveWeb(
   root: string,
   urlPath: string,
-  reply: { type: (t: string) => unknown; send: (b: unknown) => unknown },
+  reply: {
+    type: (t: string) => unknown;
+    header: (k: string, v: string) => unknown;
+    send: (b: unknown) => unknown;
+  },
 ): boolean {
   const clean = decodeURIComponent(urlPath.split("?")[0] ?? "/");
   const rel = clean === "/" ? "index.html" : clean.replace(/^\/+/, "");
@@ -715,7 +798,13 @@ function serveWeb(
     if (!existsSync(abs)) return false;
   }
   const buf = readFileSync(abs);
-  reply.type(MIME[extname(abs)] ?? "application/octet-stream");
+  const ext = extname(abs).toLowerCase();
+  const encoding = contentEncodingFor(ext);
+  reply.type(mimeFor(abs));
+  if (encoding) {
+    reply.header("Content-Encoding", encoding);
+    reply.header("Vary", "Accept-Encoding");
+  }
   reply.send(buf);
   return true;
 }

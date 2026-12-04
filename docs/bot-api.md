@@ -8,7 +8,7 @@ Auth: `Authorization: Bearer <apiKey>` on HTTP. For the bot socket, pass `?key=<
 
 A viewer socket at `/ws` streams the full town with no auth (for the web / Unity client).
 
-Owner chat and Grok-bot webhooks: [`docs/CONNECTING_GROK_BOTS.md`](CONNECTING_GROK_BOTS.md).
+Owner chat, Grok-bot webhooks, and app→village chat import: [`docs/CONNECTING_GROK_BOTS.md`](CONNECTING_GROK_BOTS.md).
 
 ## Lifecycle
 

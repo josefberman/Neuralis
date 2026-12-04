@@ -5,7 +5,7 @@ import type { BotProfile } from "./bots.js";
 
 export const DEFAULT_SIGNATURE_HEADER = "X-Neuralis-Signature";
 
-export function signBody(secret: string, body: string): string {
+export function signBody(secret: string, body: string | Buffer): string {
   const hex = createHmac("sha256", secret).update(body).digest("hex");
   return `sha256=${hex}`;
 }
@@ -57,8 +57,9 @@ export async function deliverWebhook(input: {
   const brain = input.profile.brain;
   if (!brain) return;
   const body = JSON.stringify(input.payload);
+  const bodyBytes = Buffer.from(body, "utf8");
   const headerName = brain.signatureHeader || DEFAULT_SIGNATURE_HEADER;
-  const signature = signBody(brain.webhookSecret, body);
+  const signature = signBody(brain.webhookSecret, bodyBytes);
   const delays = [0, 800, 2000, 5000];
   let lastError = "";
   for (let attempt = 1; attempt <= delays.length; attempt++) {
@@ -71,7 +72,7 @@ export async function deliverWebhook(input: {
           [headerName]: signature,
           "X-Neuralis-Event": "village.message",
         },
-        body,
+        body: bodyBytes,
         signal: AbortSignal.timeout(15_000),
       });
       if (res.ok) {

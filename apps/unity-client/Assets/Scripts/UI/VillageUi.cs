@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -14,6 +15,7 @@ namespace Neuralis
         public OwnerApi Api = OwnerApi.FromPrefs();
         public ResidentView Residents;
         public IsoRtsCamera Iso;
+        public TownBuilder Town;
 
         [NonSerialized] List<PublicBot> _bots = new();
         [NonSerialized] Dictionary<string, int> _unread = new();
@@ -22,9 +24,11 @@ namespace Neuralis
         [NonSerialized] List<GameObject> _bubbles = new();
 
         PublicBot _selected;
+        string _ownerConversationId;
         string _typingStatus;
         bool _rosterOpen = true;
         bool _chatOpen;
+        float _chatPoll;
         bool _shiftHeld;
         int _modelIndex;
         int _colorIndex;
@@ -39,24 +43,24 @@ namespace Neuralis
         RectTransform _historyRt;
         ScrollRect _historyScroll;
         GameObject _historyPad;
-        InputField _composer;
-        Text _chatName;
-        Text _chatTitle;
+        TMP_InputField _composer;
+        TMP_Text _chatName;
+        TMP_Text _chatTitle;
         Image _chatDot;
         GameObject _typingRow;
-        Text _typingText;
-        Text _statusHint;
-        Text _syncNote;
+        TMP_Text _typingText;
+        TMP_Text _statusHint;
+        TMP_Text _syncNote;
         long _lastSyncAt;
-        Text _previewLabel;
+        TMP_Text _previewLabel;
         Image _previewSwatch;
         RawImage _previewImage;
         Camera _previewCam;
         RenderTexture _previewRt;
         Button _modelBtn;
         Button _colorBtn;
-        InputField _setUrl;
-        InputField _setToken;
+        TMP_InputField _setUrl;
+        TMP_InputField _setToken;
         GameObject _lookRoot;
         GameObject _settingsRoot;
 
@@ -91,10 +95,7 @@ namespace Neuralis
             _canvas.worldCamera = cam;
             _canvas.planeDistance = 1.05f;
             _canvas.sortingOrder = 20;
-            var scaler = root.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1600, 1000);
-            scaler.matchWidthOrHeight = 0.5f;
+            VillageChrome.ApplyScaler(root.GetComponent<CanvasScaler>());
 
             BuildRoster(root.transform);
             BuildChat(root.transform);
@@ -103,6 +104,8 @@ namespace Neuralis
             VillageChrome.Anchor(_statusHint.rectTransform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(16, 12), new Vector2(420, 36));
             CloseChat();
             HideModals();
+            ApplyResponsiveLayout();
+            if (_narrow) ShowRoster(false);
         }
 
         public void SetWorldCamera(Camera cam)
@@ -148,6 +151,11 @@ namespace Neuralis
 
         public async void RefreshBots()
         {
+            if (string.IsNullOrEmpty(Api?.OwnerToken))
+            {
+                Hint("Open Settings and paste the owner token.");
+                return;
+            }
             try
             {
                 var json = await Api.Get("/api/v1/owner/bots");
@@ -168,10 +176,30 @@ namespace Neuralis
             if (_rosterTab != null) _rosterTab.SetActive(!open);
         }
 
+        bool _narrow;
+        float _layoutCheck;
+
+        void ApplyResponsiveLayout()
+        {
+            _narrow = Screen.width < Screen.height || Screen.width < 700;
+            if (_roster != null)
+            {
+                var w = _narrow ? 240f : 300f;
+                var top = _narrow ? 64f : 72f;
+                VillageChrome.Anchor(_roster, new Vector2(0, 0), new Vector2(0, 1), new Vector2(12, top), new Vector2(w, -top));
+            }
+            if (_chat != null)
+            {
+                var width = _narrow ? 300f : 384f;
+                VillageChrome.Anchor(_chat, new Vector2(1, 0), new Vector2(1, 1), new Vector2(-width - 12, 12), new Vector2(-12, _narrow ? -52f : -72f));
+            }
+        }
+
         public void OpenChat(PublicBot bot, bool loadHistory = true)
         {
             if (bot == null) return;
             _selected = bot;
+            _ownerConversationId = null;
             _unread[bot.id] = 0;
             _chatOpen = true;
             _chat.gameObject.SetActive(true);
@@ -179,12 +207,15 @@ namespace Neuralis
             RebuildRoster();
             Residents?.SetSelected(bot.id);
             var pos = Residents != null ? Residents.WorldPosition(bot.id) : Vector3.zero;
+            if (pos.sqrMagnitude < 0.01f && Town != null && !string.IsNullOrEmpty(bot.homePlaceId))
+                pos = Town.PlaceWorld(bot.homePlaceId);
             if (pos.sqrMagnitude > 0.01f)
             {
                 var look = pos + new Vector3(2.8f, 0.7f, 0f);
                 Iso?.EaseTo(look, 30f);
             }
-            if (loadHistory) _ = LoadHistory();
+            _chatPoll = 5f;
+            if (loadHistory) _ = LoadHistory(true);
         }
 
         public void OpenChatById(string id, bool loadHistory = true)
@@ -208,6 +239,7 @@ namespace Neuralis
                 foreach (var m in messages)
                     if (m != null) _history.Add(m);
             }
+            SortHistory();
             _typingStatus = typingStatus;
             if (_selected != null)
             {
@@ -222,16 +254,19 @@ namespace Neuralis
         public void OnChatPush(string conversationId, ChatMessageDto message)
         {
             if (message == null) return;
+            if (!string.IsNullOrEmpty(conversationId) && string.IsNullOrEmpty(message.conversationId))
+                message.conversationId = conversationId;
             var botId = message.senderKind == "bot" ? message.senderId : _selected?.id;
             if (message.senderKind == "bot")
             {
                 Residents?.ShowSpeech(message.senderId, Truncate(message.text, 72));
                 Residents?.SetThinking(message.senderId, false, "");
             }
-            if (_selected != null && _chatOpen && (message.senderId == _selected.id || message.senderKind == "owner"))
+            if (_selected != null && _chatOpen && ForOpenChat(conversationId, message))
             {
-                if (_history.Exists(m => m.id == message.id)) return;
+                if (AlreadyHave(message)) return;
                 _history.Add(message);
+                SortHistory();
                 RebuildHistory();
             }
             else if (!string.IsNullOrEmpty(botId) && (_selected == null || botId != _selected.id))
@@ -327,32 +362,64 @@ namespace Neuralis
                 _composer.text = t;
                 _ = Send();
             }
+
+            if (_chatOpen && _selected != null)
+            {
+                _chatPoll -= Time.unscaledDeltaTime;
+                if (_chatPoll <= 0f)
+                {
+                    _chatPoll = 5f;
+                    _ = LoadHistory(false);
+                }
+            }
+
+            _layoutCheck -= Time.unscaledDeltaTime;
+            if (_layoutCheck > 0f) return;
+            _layoutCheck = 0.4f;
+            var narrow = Screen.width < Screen.height || Screen.width < 700;
+            if (narrow == _narrow) return;
+            var becameNarrow = narrow && !_narrow;
+            ApplyResponsiveLayout();
+            if (becameNarrow) ShowRoster(false);
         }
 
         void OnWorldRay(Ray ray)
         {
+            EnsureLists();
             if (Residents != null && Residents.TryPick(ray, out var id))
             {
-                var bot = _bots.Find(b => b.id == id);
+                var bot = _bots.Find(b => b != null && b.id == id);
+                if (bot != null)
+                {
+                    OpenChat(bot);
+                    return;
+                }
+            }
+            if (Town != null && Town.TryPickPlace(ray, out var placeId))
+            {
+                var bot = _bots.Find(b => b != null && b.homePlaceId == placeId);
                 if (bot != null) OpenChat(bot);
             }
         }
 
-        async System.Threading.Tasks.Task LoadHistory()
+        async System.Threading.Tasks.Task LoadHistory(bool replace = true)
         {
             if (_selected == null) return;
             try
             {
                 var json = await Api.Get($"/api/v1/owner/bots/{_selected.id}/messages?limit=80");
+                var wrap = OwnerJson.Messages(json);
+                if (wrap?.conversation != null && !string.IsNullOrEmpty(wrap.conversation.id))
+                    _ownerConversationId = wrap.conversation.id;
                 var list = new List<ChatMessageDto>();
-                list.AddRange(OwnerJson.Messages(json).messages ?? Array.Empty<ChatMessageDto>());
+                list.AddRange(wrap.messages ?? Array.Empty<ChatMessageDto>());
                 try
                 {
                     var convsJson = await Api.Get("/api/v1/owner/conversations");
-                    var wrap = JsonUtility.FromJson<ConvsWrap>(SnapshotJson.Sanitize(convsJson));
-                    if (wrap?.conversations != null)
+                    var convs = JsonUtility.FromJson<ConvsWrap>(SnapshotJson.Sanitize(convsJson));
+                    if (convs?.conversations != null)
                     {
-                        foreach (var c in wrap.conversations)
+                        foreach (var c in convs.conversations)
                         {
                             if (c == null || c.kind != "bot_bot") continue;
                             if (c.botId != _selected.id && c.peerBotId != _selected.id) continue;
@@ -360,7 +427,7 @@ namespace Neuralis
                             foreach (var m in OwnerJson.Messages(peerJson).messages ?? Array.Empty<ChatMessageDto>())
                             {
                                 if (m == null) continue;
-                                m.text = "✉ " + m.text;
+                                if (m.text != null && !m.text.StartsWith("✉ ")) m.text = "✉ " + m.text;
                                 list.Add(m);
                             }
                         }
@@ -371,12 +438,61 @@ namespace Neuralis
                     /* peer mail is optional */
                 }
                 list.Sort((a, b) => a.createdAt.CompareTo(b.createdAt));
-                InjectHistory(list, _typingStatus);
+                if (replace) InjectHistory(list, _typingStatus);
+                else MergeHistory(list);
             }
             catch (Exception e)
             {
                 Hint(TrimErr(e));
             }
+        }
+
+        bool ForOpenChat(string conversationId, ChatMessageDto message)
+        {
+            if (_selected == null) return false;
+            if (message.senderId == _selected.id) return true;
+            if (string.IsNullOrEmpty(_ownerConversationId))
+            {
+                if (message.senderKind == "owner")
+                {
+                    if (!string.IsNullOrEmpty(message.conversationId)) _ownerConversationId = message.conversationId;
+                    else if (!string.IsNullOrEmpty(conversationId)) _ownerConversationId = conversationId;
+                    return true;
+                }
+                return false;
+            }
+            if (conversationId == _ownerConversationId) return true;
+            if (message.conversationId == _ownerConversationId) return true;
+            return false;
+        }
+
+        bool AlreadyHave(ChatMessageDto message)
+        {
+            if (message == null) return true;
+            if (!string.IsNullOrEmpty(message.id) && _history.Exists(m => m.id == message.id)) return true;
+            if (!string.IsNullOrEmpty(message.externalId) && _history.Exists(m => m.externalId == message.externalId))
+                return true;
+            return false;
+        }
+
+        void MergeHistory(IList<ChatMessageDto> messages)
+        {
+            if (messages == null) return;
+            var added = false;
+            foreach (var m in messages)
+            {
+                if (m == null || AlreadyHave(m)) continue;
+                _history.Add(m);
+                added = true;
+            }
+            if (!added) return;
+            SortHistory();
+            RebuildHistory();
+        }
+
+        void SortHistory()
+        {
+            _history.Sort((a, b) => a.createdAt.CompareTo(b.createdAt));
         }
 
         [Serializable]
@@ -397,6 +513,8 @@ namespace Neuralis
                     $"/api/v1/owner/bots/{_selected.id}/messages",
                     "{\"text\":" + OwnerJson.Q(text) + "}");
                 var sent = OwnerJson.Sent(json);
+                if (sent?.conversation != null && !string.IsNullOrEmpty(sent.conversation.id))
+                    _ownerConversationId = sent.conversation.id;
                 if (sent?.message != null) OnChatPush(sent.message.conversationId, sent.message);
                 _typingStatus = "A letter arrived…";
                 RebuildHistory();
@@ -493,7 +611,7 @@ namespace Neuralis
             sr.viewport = scrollRt;
 
             var reopen = VillageChrome.Btn(parent, "RosterTab", "Bots", VillageChrome.Parchment, VillageChrome.Ink);
-            VillageChrome.Anchor(reopen.GetComponent<RectTransform>(), new Vector2(0, 1), new Vector2(0, 1), new Vector2(16, -64), new Vector2(96, -20));
+            VillageChrome.Anchor(reopen.GetComponent<RectTransform>(), new Vector2(0, 1), new Vector2(0, 1), new Vector2(12, -96), new Vector2(92, -64));
             reopen.onClick.AddListener(() => ShowRoster(true));
             _rosterTab = reopen.gameObject;
             _rosterTab.SetActive(false);
@@ -520,7 +638,7 @@ namespace Neuralis
             VillageChrome.Anchor(more.GetComponent<RectTransform>(), new Vector2(1, 0.18f), new Vector2(1, 0.82f), new Vector2(-118, 0), new Vector2(-40, 0));
             more.onClick.AddListener(ShowLook);
 
-            var close = VillageChrome.Btn(header.transform, "Close", "✕", VillageChrome.Cream, VillageChrome.Ink);
+            var close = VillageChrome.Btn(header.transform, "Close", "X", VillageChrome.Cream, VillageChrome.Ink);
             VillageChrome.Anchor(close.GetComponent<RectTransform>(), new Vector2(1, 0.18f), new Vector2(1, 0.82f), new Vector2(-34, 0), new Vector2(-8, 0));
             close.onClick.AddListener(CloseChat);
 
@@ -639,7 +757,7 @@ namespace Neuralis
             VillageChrome.Anchor(_setUrl.GetComponent<RectTransform>(), new Vector2(0, 1), new Vector2(1, 1), new Vector2(20, -100), new Vector2(-20, -60));
             _setToken = VillageChrome.Field(root, "Token", "Owner token", false);
             VillageChrome.Anchor(_setToken.GetComponent<RectTransform>(), new Vector2(0, 1), new Vector2(1, 1), new Vector2(20, -152), new Vector2(-20, -112));
-            _setToken.contentType = InputField.ContentType.Password;
+            _setToken.contentType = TMP_InputField.ContentType.Password;
             var save = VillageChrome.Btn(root, "Save", "Save", VillageChrome.Teal, Color.white);
             VillageChrome.Anchor(save.GetComponent<RectTransform>(), new Vector2(0, 0), new Vector2(1, 0), new Vector2(20, 16), new Vector2(-20, 56));
             save.onClick.AddListener(SaveSettings);
@@ -717,10 +835,12 @@ namespace Neuralis
                 var dot = VillageChrome.Dot(row.transform, VillageChrome.PresenceColor(bot.presence, bot.thinking));
                 dot.rectTransform.anchoredPosition = new Vector2(16, 0);
                 var name = VillageChrome.Label(row.transform, "N", bot.name, 16, VillageChrome.Ink);
-                name.horizontalOverflow = HorizontalWrapMode.Overflow;
+                name.enableWordWrapping = false;
+                name.overflowMode = TextOverflowModes.Overflow;
                 VillageChrome.Anchor(name.rectTransform, new Vector2(0, 0.45f), new Vector2(1, 1), new Vector2(30, 0), new Vector2(-40, -4));
                 var sub = VillageChrome.Label(row.transform, "S", string.IsNullOrEmpty(bot.title) ? bot.presence : bot.title, 12, VillageChrome.Muted);
-                sub.horizontalOverflow = HorizontalWrapMode.Overflow;
+                sub.enableWordWrapping = false;
+                sub.overflowMode = TextOverflowModes.Overflow;
                 VillageChrome.Anchor(sub.rectTransform, new Vector2(0, 0), new Vector2(1, 0.5f), new Vector2(30, 4), new Vector2(-40, 0));
                 _unread.TryGetValue(bot.id, out var n);
                 if (n > 0)
@@ -797,10 +917,12 @@ namespace Neuralis
                 var body = MarkdownRich.ToRich(msg.text ?? "");
                 var stamp = FormatTime(msg.createdAt);
                 var who = mine ? "Josef" : (msg.senderName ?? "bot");
-                var text = VillageChrome.Label(panel.transform, "Body", $"<b>{who}</b>  <size=12>{stamp}</size>\n{body}", 15, fg);
-                text.alignment = mine ? TextAnchor.UpperRight : TextAnchor.UpperLeft;
-                text.horizontalOverflow = HorizontalWrapMode.Wrap;
-                text.verticalOverflow = VerticalWrapMode.Overflow;
+                var origin = string.Equals(msg.source, "app", StringComparison.OrdinalIgnoreCase)
+                    ? "  <size=11><color=#8A7060>app</color></size>"
+                    : "";
+                var text = VillageChrome.Label(panel.transform, "Body", $"<b>{who}</b>  <size=12>{stamp}</size>{origin}\n{body}", 15, fg);
+                text.alignment = mine ? TextAlignmentOptions.TopRight : TextAlignmentOptions.TopLeft;
+                text.enableWordWrapping = true;
                 VillageChrome.Stretch(text.rectTransform, 14, 10, 14, 12);
                 const float innerW = 232f;
                 var th = PreferredTextHeight(text, innerW);
@@ -889,13 +1011,10 @@ namespace Neuralis
             return s.Length <= n ? s : s.Substring(0, n - 1) + "…";
         }
 
-        static float PreferredTextHeight(Text t, float width)
+        static float PreferredTextHeight(TMP_Text t, float width)
         {
             if (t == null) return 40f;
-            var settings = t.GetGenerationSettings(new Vector2(width, 0f));
-            settings.horizontalOverflow = HorizontalWrapMode.Wrap;
-            settings.verticalOverflow = VerticalWrapMode.Overflow;
-            return t.cachedTextGeneratorForLayout.GetPreferredHeight(t.text, settings) / Mathf.Max(1f, t.pixelsPerUnit);
+            return t.GetPreferredValues(t.text, width, 0f).y;
         }
 
         static string FormatTime(long ms)
