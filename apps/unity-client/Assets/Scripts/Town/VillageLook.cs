@@ -25,7 +25,7 @@ namespace Neuralis
         public static readonly Color Cream = Hex(0xC8C2B6);
         public static readonly Color CreamShadow = Hex(0xA8A398);
         public static readonly Color Fountain = Hex(0x9A968E);
-        public static readonly Color Water = new(0.32f, 0.88f, 0.80f, 1f);
+        public static readonly Color Water = new(0.48f, 0.90f, 0.84f, 1f);
         public static readonly Color GrassA = Hex(0x4A7A38);
         public static readonly Color GrassB = Hex(0x3E6A32);
         public static readonly Color LeafA = Hex(0x2E8C52);
@@ -75,10 +75,35 @@ namespace Neuralis
             var nrm = MakeRippleNormal(128);
             m.SetTexture("_BumpMap", nrm);
             m.EnableKeyword("_NORMALMAP");
-            m.SetFloat("_BumpScale", 0.55f);
-            m.SetFloat("_Smoothness", 0.92f);
-            if (m.HasProperty("_Fresnel")) m.SetColor("_Fresnel", new Color(0.72f, 0.94f, 0.90f, 1f));
-            m.SetTextureScale("_BumpMap", new Vector2(3.2f, 3.2f));
+            m.SetFloat("_BumpScale", 0.72f);
+            m.SetFloat("_Smoothness", 0.96f);
+            if (m.HasProperty("_Fresnel")) m.SetColor("_Fresnel", new Color(0.82f, 0.97f, 0.94f, 1f));
+            if (m.HasProperty("_RipplePhase")) m.SetFloat("_RipplePhase", 2.35f);
+            m.SetTextureScale("_BumpMap", new Vector2(2.8f, 2.8f));
+            return m;
+        }
+
+        public static Material UnlitAccent(Color color)
+        {
+            var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Universal Render Pipeline/Lit");
+            var m = new Material(shader) { color = color };
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", color);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", color);
+            return m;
+        }
+
+        public static Material Emissive(Color color, float intensity = 4f)
+        {
+            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var m = new Material(shader) { color = color };
+            m.SetColor("_BaseColor", color);
+            m.SetFloat("_Smoothness", 0.35f);
+            m.SetFloat("_Metallic", 0f);
+            var hdr = color * intensity;
+            hdr.a = 1f;
+            if (m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", hdr);
+            m.EnableKeyword("_EMISSION");
+            m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
             return m;
         }
 

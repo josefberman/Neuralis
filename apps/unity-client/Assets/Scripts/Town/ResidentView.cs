@@ -43,14 +43,21 @@ namespace Neuralis
                 actor.go.SetActive(true);
                 var dest = TownCoords.ResidentWorld(r.position);
                 dest.y = actor.go.transform.position.y;
-                actor.go.transform.position = Vector3.Lerp(actor.go.transform.position, dest, 0.35f);
-                actor.go.transform.rotation = Quaternion.Slerp(
-                    actor.go.transform.rotation,
-                    Quaternion.Euler(0f, r.heading * Mathf.Rad2Deg, 0f),
-                    0.25f);
+                var wantRot = Quaternion.Euler(0f, r.heading * Mathf.Rad2Deg, 0f);
+                if (Application.isPlaying)
+                {
+                    actor.go.transform.position = Vector3.Lerp(actor.go.transform.position, dest, 0.35f);
+                    actor.go.transform.rotation = Quaternion.Slerp(actor.go.transform.rotation, wantRot, 0.25f);
+                }
+                else
+                {
+                    actor.go.transform.position = dest;
+                    actor.go.transform.rotation = wantRot;
+                }
                 if (actor.animator != null)
                 {
                     var walking = r.activity == "walking";
+                    actor.walking = walking;
                     actor.animator.speed = walking ? 1f : 0.9f;
                     PlayClip(actor.animator, walking ? "Walk" : "Idle");
                 }
@@ -78,7 +85,13 @@ namespace Neuralis
             foreach (var a in _actors.Values)
             {
                 if (a.animator != null) a.animator.Update(seconds);
-                if (a.clip != null) a.clip.SampleAnimation(a.go, 0.45f);
+                if (a.clip != null)
+                {
+                    var t = a.walking ? 0.28f : 0.05f;
+                    if (a.clip.length > 0.01f)
+                        t = a.walking ? a.clip.length * 0.32f : Mathf.Min(0.08f, a.clip.length * 0.12f);
+                    a.clip.SampleAnimation(a.go, t);
+                }
                 GroundFeet(a.go);
             }
         }
@@ -89,7 +102,7 @@ namespace Neuralis
             _wired = true;
             if (characterPrefabs != null && characterPrefabs.Length > 0) return;
             var list = new List<GameObject>();
-            foreach (var name in new[] { "Barbarian", "Mage", "Rogue", "Knight" })
+            foreach (var name in new[] { "Knight", "Barbarian", "Rogue" })
             {
                 var go = VendorLoader.Model(name + ".glb") ?? VendorLoader.Model(name);
                 if (go != null) list.Add(go);
@@ -104,16 +117,19 @@ namespace Neuralis
             AnimationClip poseClip = null;
             if (prefab != null)
             {
-                go = Instantiate(prefab, TownCoords.ResidentWorld(r.position), Quaternion.identity, _root);
+                var spawnRot = Quaternion.Euler(0f, r.heading * Mathf.Rad2Deg, 0f);
+                go = Instantiate(prefab, TownCoords.ResidentWorld(r.position), spawnRot, _root);
                 VillageLook.EnableShadows(go);
-                BindAdventurerLit(go);
+                BindAdventurerLit(go, TownCoords.ParseHex(r.color, new Color(0.85f, 0.45f, 0.42f)), prefab.name);
                 StripWeapons(go);
                 var anim = go.GetComponentInChildren<Animator>();
                 var want = r.activity == "walking" ? "Walk" : "Idle";
                 PlayClip(anim, want);
                 poseClip = FindAdventurerClip(want);
-                if (poseClip != null) poseClip.SampleAnimation(go, 0.45f);
+                if (poseClip != null)
+                    poseClip.SampleAnimation(go, want == "Walk" ? 0.28f : 0.05f);
                 FitGrounded(go, residentHeight);
+                AttachAccent(go, TownCoords.ParseHex(r.color, new Color(0.85f, 0.45f, 0.42f)));
             }
             else
             {
@@ -128,6 +144,7 @@ namespace Neuralis
                 go = go,
                 animator = go.GetComponentInChildren<Animator>(),
                 clip = poseClip,
+                walking = r.activity == "walking",
             };
         }
 
@@ -156,39 +173,124 @@ namespace Neuralis
             go.transform.position = p;
         }
 
-        static void BindAdventurerLit(GameObject go)
+        static void BindAdventurerLit(GameObject go, Color accent, string prefabName)
         {
-            var tex = FindAdventurerTexture(go.name);
-            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var n = ((prefabName ?? go.name) + " " + go.name).ToLowerInvariant();
+            var tex = FindAdventurerTexture(n) ?? GrabImportedTexture(go);
+            if (n.Contains("knight") && tex is Texture2D knightTex)
+                tex = LiftDarkMetal(knightTex);
+            var shader = Shader.Find("Universal Render Pipeline/Unlit")
+                         ?? Shader.Find("Unlit/Texture")
+                         ?? Shader.Find("Universal Render Pipeline/Lit");
             var mat = new Material(shader);
-            mat.SetColor("_BaseColor", new Color(1.15f, 1.15f, 1.18f, 1f));
-            mat.color = Color.white;
+            var lift = Color.white;
+            if (tex == null)
+            {
+                lift = n.Contains("knight") ? new Color(0.72f, 0.68f, 0.58f, 1f)
+                    : n.Contains("barb") ? new Color(0.62f, 0.42f, 0.28f, 1f)
+                    : n.Contains("mage") ? new Color(0.38f, 0.48f, 0.78f, 1f)
+                    : new Color(0.28f, 0.52f, 0.38f, 1f);
+            }
+            mat.SetColor("_BaseColor", lift);
+            mat.color = lift;
             if (tex != null)
             {
+                tex.filterMode = FilterMode.Bilinear;
                 mat.mainTexture = tex;
-                mat.SetTexture("_BaseMap", tex);
+                if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+                if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
             }
             if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0f);
-            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.22f);
-            if (mat.HasProperty("_SpecularHighlights")) mat.SetFloat("_SpecularHighlights", 1f);
-            mat.DisableKeyword("_METALLICSPECGLOSSMAP");
-            mat.EnableKeyword("_SPECULARHIGHLIGHTS_ON");
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.18f);
+            mat.DisableKeyword("_SPECULARHIGHLIGHTS_ON");
             foreach (var r in go.GetComponentsInChildren<Renderer>(true))
             {
                 r.sharedMaterial = mat;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
-                r.receiveShadows = true;
+                r.receiveShadows = false;
             }
+        }
+
+        static void AttachAccent(GameObject go, Color accent)
+        {
+            if (go.transform.Find("AccentCape") != null) return;
+            var mat = VillageLook.UnlitAccent(accent);
+            var cape = VillageLook.Box("AccentCape", new Vector3(0.58f, 0.82f, 0.06f), mat, go.transform, new Vector3(0f, 0.96f, -0.24f));
+            cape.transform.localRotation = Quaternion.Euler(12f, 0f, 0f);
+            VillageLook.NoShadow(cape);
+            var tabard = VillageLook.Box("AccentTabard", new Vector3(0.30f, 0.52f, 0.06f), mat, go.transform, new Vector3(0f, 0.86f, 0.18f));
+            VillageLook.NoShadow(tabard);
+        }
+
+        static Texture GrabImportedTexture(GameObject go)
+        {
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+            {
+                var m = r.sharedMaterial;
+                if (m == null) continue;
+                if (m.mainTexture != null) return m.mainTexture;
+                if (m.HasProperty("_BaseMap") && m.GetTexture("_BaseMap") != null) return m.GetTexture("_BaseMap");
+                if (m.HasProperty("_MainTex") && m.GetTexture("_MainTex") != null) return m.GetTexture("_MainTex");
+            }
+            return null;
+        }
+
+        static Texture2D LiftDarkMetal(Texture2D src)
+        {
+            var readable = BlitReadable(src);
+            if (readable == null) return src;
+            var px = readable.GetPixels();
+            for (var i = 0; i < px.Length; i++)
+            {
+                var c = px[i];
+                var lum = c.r * 0.3f + c.g * 0.5f + c.b * 0.2f;
+                if (lum < 0.45f)
+                {
+                    var t = (0.45f - lum) / 0.45f;
+                    c = Color.Lerp(c, new Color(0.70f, 0.66f, 0.58f, c.a), t * 0.92f);
+                }
+                px[i] = c;
+            }
+            readable.SetPixels(px);
+            readable.Apply(false, false);
+            return readable;
+        }
+
+        static Texture2D BlitReadable(Texture src)
+        {
+            if (src == null) return null;
+            var rt = RenderTexture.GetTemporary(src.width, src.height, 0, RenderTextureFormat.ARGB32);
+            Graphics.Blit(src, rt);
+            var prev = RenderTexture.active;
+            RenderTexture.active = rt;
+            var tex = new Texture2D(src.width, src.height, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
+            tex.ReadPixels(new Rect(0, 0, src.width, src.height), 0, 0);
+            tex.Apply(false, false);
+            RenderTexture.active = prev;
+            RenderTexture.ReleaseTemporary(rt);
+            return tex;
         }
 
         static Texture2D FindAdventurerTexture(string prefabName)
         {
-#if UNITY_EDITOR
             var n = prefabName.ToLowerInvariant();
             var want = n.Contains("mage") ? "mage_texture"
                 : n.Contains("rogue") ? "rogue_texture"
                 : n.Contains("barb") ? "barbarian_texture"
-                : "knight_texture";
+                : n.Contains("knight") ? "knight_texture"
+                : null;
+            if (want == null) return null;
+            var files = new[]
+            {
+                $"Assets/Vendor/KayKitAdventurers/Textures/{want}.png",
+                $"Assets/Vendor/KayKitAdventurers/GLTF/{want}.png",
+            };
+#if UNITY_EDITOR
+            foreach (var p in files)
+            {
+                var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(p);
+                if (tex != null) return tex;
+            }
             foreach (var guid in AssetDatabase.FindAssets(want + " t:Texture2D"))
             {
                 var path = AssetDatabase.GUIDToAssetPath(guid);
@@ -221,7 +323,7 @@ namespace Neuralis
 #if UNITY_EDITOR
             var prefer = want == "Walk"
                 ? new[] { "Walking_A", "Walking_B", "Walking_C", "Running_A" }
-                : new[] { "Unarmed_Idle", "Idle" };
+                : new[] { "Idle_A", "Idle_B", "Unarmed_Idle", "Looking_Around", "Talking_A", "Idle" };
             AnimationClip fallback = null;
             foreach (var guid in AssetDatabase.FindAssets("t:AnimationClip"))
             {
@@ -285,6 +387,7 @@ namespace Neuralis
             public GameObject go;
             public Animator animator;
             public AnimationClip clip;
+            public bool walking;
             GameObject _speech;
             float _until;
 

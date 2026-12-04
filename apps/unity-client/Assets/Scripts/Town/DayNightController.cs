@@ -34,22 +34,24 @@ namespace Neuralis
             if (skyCamera != null && skyCamera.clearFlags == CameraClearFlags.SolidColor)
                 skyCamera.backgroundColor = sky;
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = Color.Lerp(new Color(0.10f, 0.16f, 0.38f), new Color(0.78f, 0.88f, 1.0f), dayFactor);
-            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(0.08f, 0.10f, 0.18f), new Color(0.90f, 0.88f, 0.82f), dayFactor);
-            RenderSettings.ambientGroundColor = Color.Lerp(new Color(0.05f, 0.05f, 0.07f), new Color(0.62f, 0.60f, 0.55f), dayFactor);
+            RenderSettings.ambientSkyColor = Color.Lerp(new Color(0.28f, 0.34f, 0.46f), new Color(0.92f, 0.95f, 1.0f), dayFactor);
+            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(0.24f, 0.26f, 0.30f), new Color(0.96f, 0.93f, 0.86f), dayFactor);
+            RenderSettings.ambientGroundColor = Color.Lerp(new Color(0.14f, 0.14f, 0.16f), new Color(0.68f, 0.64f, 0.56f), dayFactor);
             RenderSettings.fog = true;
             RenderSettings.fogColor = night
-                ? new Color(0.06f, 0.10f, 0.24f)
+                ? new Color(0.12f, 0.16f, 0.24f)
                 : new Color(0.82f, 0.90f, 0.97f);
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogStartDistance = night ? 45f : 180f;
-            RenderSettings.fogEndDistance = night ? 140f : 360f;
+            RenderSettings.fogStartDistance = night ? 110f : 180f;
+            RenderSettings.fogEndDistance = night ? 280f : 360f;
             var skybox = RenderSettings.skybox;
             if (skybox != null && skybox.HasProperty("_Top"))
             {
-                skybox.SetColor("_Top", night ? new Color(0.05f, 0.08f, 0.22f) : new Color(0.28f, 0.55f, 0.90f));
-                skybox.SetColor("_Horizon", night ? new Color(0.10f, 0.16f, 0.38f) : new Color(0.58f, 0.78f, 0.95f));
-                skybox.SetFloat("_Exposure", night ? 0.9f : 1.0f);
+                skybox.SetColor("_Top", night ? new Color(0.05f, 0.08f, 0.16f) : new Color(0.32f, 0.58f, 0.92f));
+                skybox.SetColor("_Horizon", night ? new Color(0.14f, 0.18f, 0.28f) : new Color(0.62f, 0.80f, 0.96f));
+                skybox.SetFloat("_Exposure", 1.0f);
+                if (skybox.HasProperty("_Night")) skybox.SetFloat("_Night", night ? 1f : 0f);
+                if (skybox.HasProperty("_Cloud")) skybox.SetColor("_Cloud", new Color(0.98f, 0.99f, 1f));
             }
             if (skybox != null && skybox.HasProperty("_AtmosphereThickness"))
                 skybox.SetFloat("_AtmosphereThickness", night ? 0.45f : 1.0f);
@@ -60,11 +62,27 @@ namespace Neuralis
 
             foreach (var volume in FindObjectsByType<Volume>(FindObjectsSortMode.None))
             {
-                if (volume.sharedProfile == null || !volume.sharedProfile.TryGet<ColorAdjustments>(out var colorAdj)) continue;
-                colorAdj.postExposure.Override(night ? -0.55f : 0.08f);
-                colorAdj.contrast.Override(night ? 18f : 8f);
-                colorAdj.saturation.Override(night ? 10f : 8f);
-                colorAdj.colorFilter.Override(night ? new Color(0.72f, 0.8f, 1f) : Color.white);
+                if (volume.sharedProfile == null) continue;
+                if (volume.sharedProfile.TryGet<ColorAdjustments>(out var colorAdj))
+                {
+                    colorAdj.postExposure.Override(night ? 0.02f : 0.10f);
+                    colorAdj.contrast.Override(night ? 4f : 6f);
+                    colorAdj.saturation.Override(night ? -18f : 6f);
+                    colorAdj.colorFilter.Override(night ? new Color(0.84f, 0.90f, 1f) : Color.white);
+                }
+                if (volume.sharedProfile.TryGet<Bloom>(out var bloom))
+                {
+                    bloom.intensity.Override(night ? 0.10f : 0.16f);
+                    bloom.threshold.Override(night ? 1.20f : 0.95f);
+                    bloom.scatter.Override(0.45f);
+                }
+                if (volume.sharedProfile.TryGet<Tonemapping>(out var tone))
+                    tone.mode.Override(night ? TonemappingMode.Neutral : TonemappingMode.ACES);
+                if (volume.sharedProfile.TryGet<WhiteBalance>(out var wb))
+                {
+                    wb.temperature.Override(night ? -14f : 0f);
+                    wb.tint.Override(night ? -6f : 0f);
+                }
             }
 
             if (sun != null)
@@ -82,10 +100,10 @@ namespace Neuralis
 
             if (moon != null)
             {
-                moon.intensity = night ? 1.15f : 0.02f;
-                moon.color = new Color(0.42f, 0.58f, 0.95f);
+                moon.intensity = night ? 1.05f : 0.02f;
+                moon.color = new Color(0.76f, 0.84f, 0.96f);
                 moon.shadows = night ? LightShadows.Soft : LightShadows.None;
-                moon.shadowStrength = 0.45f;
+                moon.shadowStrength = 0.14f;
                 moon.transform.position = new Vector3(12f, 48f, -24f);
                 moon.transform.LookAt(new Vector3(38f, 0f, 38f));
             }

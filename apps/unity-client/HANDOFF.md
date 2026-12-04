@@ -1,6 +1,6 @@
 # Handoff for the next agent
 
-Josef wants a **Unity 6 LTS + URP** client that looks like the attached stylized village reference (coral/teal roofs, tan plaster, pale cream cobble, tiered fountain, rounded trees, saturated lighting). Branch: `cursor/unity-client-8bd7` off `main`. **Do not continue PR #2 / Three.js restyling.** Server/shared/bot API stay unchanged.
+Josef wants a **Unity 6 LTS + URP** client that looks like the attached stylized village reference (coral/teal roofs, tan plaster, pale cream cobble, tiered fountain, rounded trees, saturated lighting). Branch: `cursor/unity-village-polish-1492` off latest `main` (PR #3 squash `68306ac`). **Do not continue PR #2 / Three.js restyling.** Server/shared/bot API stay unchanged.
 
 ## License (solved on this VM)
 

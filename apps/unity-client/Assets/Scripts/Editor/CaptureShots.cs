@@ -60,7 +60,7 @@ namespace Neuralis.Editor
 
             app.Clock.Apply(10 * 60f);
             app.Town.SetNightWindows(false);
-            iso.SetView(new Vector3(38f, 1.4f, 46.5f), -78f * Mathf.Deg2Rad, 24f, 12.5f);
+            iso.SetView(new Vector3(38f, 1.5f, 48f), -92f * Mathf.Deg2Rad, 28f, 16.5f);
             iso.EnsureCamera();
             var warm = iso.CameraComponent;
             if (warm != null)
@@ -71,18 +71,18 @@ namespace Neuralis.Editor
             }
             Write(iso, Path.Combine(dir, "day-overview.png"));
 
-            iso.SetView(new Vector3(38f, 0.7f, 46f), -72f * Mathf.Deg2Rad, 17.8f, 8.2f);
+            iso.SetView(new Vector3(38f, 1.05f, 49f), -90f * Mathf.Deg2Rad, 23.5f, 15.5f);
             Write(iso, Path.Combine(dir, "street-toward-gate.png"));
 
-            iso.SetView(new Vector3(38f, 0.9f, 38.2f), -28f * Mathf.Deg2Rad, 13f, 14f);
+            iso.SetView(new Vector3(38f, 0.55f, 38.1f), -90f * Mathf.Deg2Rad, 15.5f, 26f);
             Write(iso, Path.Combine(dir, "closeup-fountain.png"));
 
-            iso.SetView(new Vector3(32.5f, 0.5f, 42.5f), 22f * Mathf.Deg2Rad, 12f, 9.5f);
+            iso.SetView(new Vector3(30.8f, 1.2f, 44.5f), 0f, 8.2f, 12f);
             Write(iso, Path.Combine(dir, "closeup-houses.png"));
 
             app.Clock.Apply(21 * 60f + 20f);
             app.Town.SetNightWindows(true);
-            iso.SetView(new Vector3(38f, 0.7f, 46f), -72f * Mathf.Deg2Rad, 17.8f, 8.2f);
+            iso.SetView(new Vector3(38f, 1.2f, 48f), -90f * Mathf.Deg2Rad, 24.5f, 13.5f);
             Write(iso, Path.Combine(dir, "night.png"));
 
             Debug.Log("CaptureShots wrote " + dir);
@@ -124,20 +124,21 @@ namespace Neuralis.Editor
             if (world.residents == null) return world;
             var spots = new[]
             {
-                new Vec2 { x = 8.35f, y = 11.15f },
-                new Vec2 { x = 10.4f, y = 10.85f },
-                new Vec2 { x = 7.85f, y = 10.25f },
-                new Vec2 { x = 10.55f, y = 10.35f },
-                new Vec2 { x = 9.15f, y = 12.2f },
+                new Vec2 { x = 9.05f, y = 12.35f },
+                new Vec2 { x = 10.35f, y = 10.7f },
+                new Vec2 { x = 8.55f, y = 10.55f },
+                new Vec2 { x = 10.55f, y = 10.4f },
+                new Vec2 { x = 8.9f, y = 11.15f },
             };
+            var headings = new[] { 3.12f, 2.95f, 3.35f, 2.75f, 3.05f };
             var i = 0;
             foreach (var r in world.residents)
             {
                 if (r == null) continue;
                 r.insidePlaceId = "";
-                r.activity = i % 2 == 0 ? "walking" : "relaxing";
+                r.activity = i == 0 || i == 4 ? "walking" : "relaxing";
                 r.position = spots[i % spots.Length];
-                r.heading = 0.6f + i * 0.7f;
+                r.heading = headings[i % headings.Length];
                 i++;
             }
             return world;
