@@ -115,14 +115,39 @@ namespace Neuralis
         public static void AttachWindowPanes(Transform root)
         {
             if (root == null) return;
-            if (root.GetComponentInChildren<Transform>() == null) return;
             foreach (var t in root.GetComponentsInChildren<Transform>())
             {
-                if (t.name == "WindowPane" || t.name == "Glass") return;
+                if (t.name == "WindowPane") return;
             }
+            var rs = root.GetComponentsInChildren<Renderer>();
+            if (rs.Length == 0) return;
+            var b = rs[0].bounds;
+            for (var i = 1; i < rs.Length; i++) b.Encapsulate(rs[i].bounds);
+            var plaza = new Vector3(38f, 0f, 38f);
+            var dir = plaza - root.position;
+            dir.y = 0f;
+            if (dir.sqrMagnitude < 0.01f) dir = Vector3.back;
+            dir.Normalize();
             var glass = VillageLook.Lit(VillageLook.WindowGlass, 0.4f);
-            VillageLook.Box("WindowPane", new Vector3(0.42f, 0.52f, 0.04f), glass, root, new Vector3(-0.5f, 1.42f, 1.05f));
-            VillageLook.Box("WindowPane", new Vector3(0.42f, 0.52f, 0.04f), glass, root, new Vector3(0.5f, 1.42f, 1.05f));
+            var right = Vector3.Cross(Vector3.up, dir);
+            var y0 = b.min.y + Mathf.Clamp(b.size.y * 0.38f, 1.15f, 1.55f);
+            var y1 = b.min.y + Mathf.Clamp(b.size.y * 0.62f, 1.85f, 2.35f);
+            var depth = Mathf.Min(b.extents.x, b.extents.z);
+            var front = b.center + dir * (depth + 0.04f);
+            var town = root.parent != null ? root.parent : root;
+            void Pane(Vector3 world, Vector3 size)
+            {
+                var holder = new GameObject("WindowPane").transform;
+                holder.SetParent(town, true);
+                holder.position = world;
+                holder.rotation = Quaternion.LookRotation(dir, Vector3.up);
+                holder.localScale = Vector3.one;
+                VillageLook.Box("WindowPane", size, glass, holder, Vector3.zero);
+            }
+            Pane(new Vector3(front.x, y0, front.z) + right * -0.48f, new Vector3(0.42f, 0.56f, 0.04f));
+            Pane(new Vector3(front.x, y0, front.z) + right * 0.48f, new Vector3(0.42f, 0.56f, 0.04f));
+            if (b.size.y > 3.4f)
+                Pane(new Vector3(front.x, y1, front.z), new Vector3(0.36f, 0.44f, 0.04f));
         }
 
         public static GameObject TownHall(Transform parent, Vector3 pos, Quaternion rot)
@@ -205,7 +230,7 @@ namespace Neuralis
                 VillageLook.NoShadow(drop);
             }
 
-            VillageLook.NoShadow(CubeTree(root.transform, new Vector3(0f, 1.12f, 0f), 1.05f));
+            VillageLook.NoShadow(CubeTree(root.transform, new Vector3(0f, 1.18f, 0f), 0.42f));
             return root;
         }
 
@@ -221,7 +246,7 @@ namespace Neuralis
             var leafC = VillageLook.Lit(VillageLook.LeafC, 0.1f);
             VillageLook.Box("Trunk", new Vector3(0.22f, 0.48f, 0.22f), trunk, root.transform, new Vector3(0f, 0.1f, 0f));
 
-            var n = 210;
+            var n = 72;
             for (var i = 0; i < n; i++)
             {
                 var h = Hash(i * 19.17f + 3.1f);
@@ -290,13 +315,19 @@ namespace Neuralis
             var teal = VillageLook.Lit(VillageLook.LampTeal, 0.32f);
             VillageLook.Cylinder("Pole", 0.07f, 2.15f, teal, root.transform, new Vector3(0f, 1.08f, 0f));
             VillageLook.Box("Arm", new Vector3(0.08f, 0.08f, 0.28f), teal, root.transform, new Vector3(0f, 2.18f, 0f));
-            VillageLook.Box("LampHead", new Vector3(0.32f, 0.38f, 0.32f), VillageLook.Lit(new Color(1f, 0.92f, 0.7f), 0.55f),
+            var head = VillageLook.Box("LampHead", new Vector3(0.32f, 0.38f, 0.32f), VillageLook.Lit(new Color(1f, 0.92f, 0.7f), 0.55f),
                 root.transform, new Vector3(0f, 2.22f, 0f));
-            var light = root.AddComponent<Light>();
+            var pool = VillageLook.Cylinder("LampPool", 1.55f, 0.04f,
+                VillageLook.Emissive(new Color(1f, 0.68f, 0.32f), 2.4f),
+                root.transform, new Vector3(0f, 0.03f, 0f));
+            VillageLook.NoShadow(pool);
+            pool.SetActive(false);
+            var light = head.AddComponent<Light>();
             light.type = LightType.Point;
-            light.color = new Color(1f, 0.78f, 0.45f);
-            light.range = 10f;
+            light.color = new Color(1f, 0.72f, 0.38f);
+            light.range = 16f;
             light.intensity = 0f;
+            light.enabled = false;
             return root;
         }
 

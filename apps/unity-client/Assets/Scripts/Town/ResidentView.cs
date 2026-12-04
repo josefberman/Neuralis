@@ -96,7 +96,7 @@ namespace Neuralis
             _wired = true;
             if (characterPrefabs != null && characterPrefabs.Length > 0) return;
             var list = new List<GameObject>();
-            foreach (var name in new[] { "Mage", "Barbarian", "Mage", "Barbarian" })
+            foreach (var name in new[] { "Knight", "Barbarian", "Rogue", "Rogue_Hooded" })
             {
                 var go = VendorLoader.Model(name + ".glb") ?? VendorLoader.Model(name);
                 if (go != null) list.Add(go);
@@ -113,7 +113,7 @@ namespace Neuralis
             {
                 go = Instantiate(prefab, TownCoords.ResidentWorld(r.position), Quaternion.identity, _root);
                 VillageLook.EnableShadows(go);
-                BindAdventurerLit(go);
+                BindAdventurerLit(go, TownCoords.ParseHex(r.color, new Color(0.85f, 0.45f, 0.42f)));
                 StripWeapons(go);
                 var anim = go.GetComponentInChildren<Animator>();
                 var want = r.activity == "walking" ? "Walk" : "Idle";
@@ -122,6 +122,7 @@ namespace Neuralis
                 if (poseClip != null)
                     poseClip.SampleAnimation(go, want == "Walk" ? 0.28f : 0.05f);
                 FitGrounded(go, residentHeight);
+                AttachAccent(go, TownCoords.ParseHex(r.color, new Color(0.85f, 0.45f, 0.42f)));
             }
             else
             {
@@ -165,29 +166,47 @@ namespace Neuralis
             go.transform.position = p;
         }
 
-        static void BindAdventurerLit(GameObject go)
+        static void BindAdventurerLit(GameObject go, Color accent)
         {
             var tex = FindAdventurerTexture(go.name);
             var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
             var mat = new Material(shader);
-            mat.SetColor("_BaseColor", new Color(1.22f, 1.2f, 1.18f, 1f));
-            mat.color = Color.white;
+            var n = go.name.ToLowerInvariant();
+            var lift = n.Contains("knight") ? new Color(2.05f, 1.72f, 1.42f, 1f)
+                : n.Contains("barb") ? new Color(1.85f, 1.62f, 1.42f, 1f)
+                : new Color(1.78f, 1.58f, 1.62f, 1f);
+            mat.SetColor("_BaseColor", lift);
+            mat.color = lift;
             if (tex != null)
             {
+                tex.filterMode = FilterMode.Bilinear;
                 mat.mainTexture = tex;
                 mat.SetTexture("_BaseMap", tex);
             }
             if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0f);
-            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.22f);
-            if (mat.HasProperty("_SpecularHighlights")) mat.SetFloat("_SpecularHighlights", 1f);
-            mat.DisableKeyword("_METALLICSPECGLOSSMAP");
-            mat.EnableKeyword("_SPECULARHIGHLIGHTS_ON");
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.16f);
+            mat.DisableKeyword("_SPECULARHIGHLIGHTS_ON");
+            if (mat.HasProperty("_EmissionColor"))
+            {
+                mat.SetColor("_EmissionColor", Color.white * 0.12f);
+                mat.EnableKeyword("_EMISSION");
+            }
             foreach (var r in go.GetComponentsInChildren<Renderer>(true))
             {
                 r.sharedMaterial = mat;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
-                r.receiveShadows = true;
+                r.receiveShadows = false;
             }
+        }
+
+        static void AttachAccent(GameObject go, Color accent)
+        {
+            if (go.transform.Find("AccentSash") != null) return;
+            var mat = VillageLook.UnlitAccent(accent);
+            var sash = VillageLook.Box("AccentSash", new Vector3(0.38f, 0.12f, 0.46f), mat, go.transform, new Vector3(0f, 1.02f, 0.02f));
+            sash.transform.localRotation = Quaternion.Euler(8f, 0f, -12f);
+            var cape = VillageLook.Box("AccentCape", new Vector3(0.34f, 0.58f, 0.06f), mat, go.transform, new Vector3(0f, 0.92f, -0.18f));
+            cape.transform.localRotation = Quaternion.Euler(12f, 0f, 0f);
         }
 
         static Texture2D FindAdventurerTexture(string prefabName)
@@ -197,6 +216,7 @@ namespace Neuralis
             var want = n.Contains("mage") ? "mage_texture"
                 : n.Contains("rogue") ? "rogue_texture"
                 : n.Contains("barb") ? "barbarian_texture"
+                : n.Contains("knight") ? "knight_texture"
                 : "knight_texture";
             foreach (var guid in AssetDatabase.FindAssets(want + " t:Texture2D"))
             {

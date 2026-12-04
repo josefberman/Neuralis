@@ -44,8 +44,17 @@ namespace Neuralis.Editor
                 QualitySettings.shadowResolution = UnityEngine.ShadowResolution.VeryHigh;
                 QualitySettings.shadowDistance = 120f;
                 QualitySettings.antiAliasing = 4;
+                QualitySettings.pixelLightCount = 8;
+                if (urp != null)
+                {
+                    var soLights = new SerializedObject(urp);
+                    Set(soLights, "m_AdditionalLightsPerObjectLimit", 8);
+                    Set(soLights, "m_AdditionalLightsRenderingMode", 1);
+                    soLights.ApplyModifiedPropertiesWithoutUndo();
+                }
                 EnableBothInputBackends();
                 AddSsao(renderer);
+                FixVendorTextures();
                 EnsureScene();
                 AssetDatabase.SaveAssets();
                 AssetDatabase.Refresh();
@@ -74,6 +83,26 @@ namespace Neuralis.Editor
                     FileUtil.DeleteFileOrDirectory(dest);
                 FileUtil.CopyFileOrDirectory(src, dest);
                 Debug.Log("Copied ThirdParty → Assets/Vendor");
+            }
+        }
+
+        static void FixVendorTextures()
+        {
+            var folders = new[] { "Assets/Vendor" };
+            if (!AssetDatabase.IsValidFolder(folders[0])) return;
+            foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", folders))
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guid);
+                if (string.IsNullOrEmpty(path)) continue;
+                var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+                if (importer == null) continue;
+                var adventurer = path.IndexOf("KayKitAdventurers", StringComparison.OrdinalIgnoreCase) >= 0
+                                 || path.IndexOf("adventurer", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (importer.sRGBTexture && importer.textureType == TextureImporterType.Default) continue;
+                importer.sRGBTexture = true;
+                importer.textureType = TextureImporterType.Default;
+                if (adventurer) importer.alphaIsTransparency = false;
+                importer.SaveAndReimport();
             }
         }
 

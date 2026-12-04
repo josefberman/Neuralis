@@ -76,13 +76,13 @@ namespace Neuralis
         {
             if (_root == null) return;
             var glow = night ? VillageLook.WindowNight : VillageLook.WindowGlass;
-            var paneGlow = VillageLook.Emissive(VillageLook.WindowNight, 6.5f);
-            var lampGlow = VillageLook.Emissive(new Color(1f, 0.86f, 0.52f), 8f);
-            foreach (var r in _root.GetComponentsInChildren<Renderer>())
+            var paneGlow = VillageLook.Emissive(VillageLook.WindowNight, 14f);
+            var lampGlow = VillageLook.Emissive(new Color(1f, 0.86f, 0.48f), 16f);
+            foreach (var r in _root.GetComponentsInChildren<Renderer>(true))
             {
                 var n = r.name.ToLowerInvariant();
-                var isPane = n.Contains("glass") || n.Contains("windowpane");
-                var isHead = n.Contains("head") || n.Contains("lamphead");
+                var isPane = n == "windowpane";
+                var isHead = n == "lamphead";
                 if (!isPane && !isHead) continue;
                 if (night)
                 {
@@ -90,44 +90,30 @@ namespace Neuralis
                 }
                 else
                 {
-                    r.material.color = glow;
-                    if (r.material.HasProperty("_BaseColor")) r.material.SetColor("_BaseColor", glow);
-                    if (r.material.HasProperty("_EmissionColor"))
-                    {
-                        r.material.SetColor("_EmissionColor", Color.black);
-                        r.material.DisableKeyword("_EMISSION");
-                    }
+                    r.sharedMaterial = VillageLook.Lit(glow, 0.35f);
                 }
             }
             foreach (Transform t in _root.GetComponentsInChildren<Transform>(true))
             {
-                if (t.name == "Cloud") t.gameObject.SetActive(!night);
+                if (t.name == "Cloud") t.gameObject.SetActive(false);
+                if (t.name == "LampPool") t.gameObject.SetActive(night);
             }
+            var i = 0;
             foreach (var l in _lamps)
             {
-                l.intensity = night ? 18f : 0f;
+                if (l == null) continue;
+                l.enabled = night;
+                l.intensity = night ? 22f : 0f;
                 l.range = night ? 16f : 8f;
                 l.color = new Color(1f, 0.72f, 0.38f);
-                l.shadows = LightShadows.Soft;
+                l.shadows = night && i < 2 ? LightShadows.Soft : LightShadows.None;
+                i++;
             }
             foreach (var place in _places.Values)
             {
                 if (place == null) continue;
                 var lamp = place.Find("WindowGlow");
-                Light light;
-                if (lamp == null)
-                {
-                    var go = new GameObject("WindowGlow");
-                    go.transform.SetParent(place, false);
-                    go.transform.localPosition = new Vector3(0f, 1.55f, 0.9f);
-                    light = go.AddComponent<Light>();
-                    light.type = LightType.Point;
-                    light.range = 7f;
-                    light.shadows = LightShadows.None;
-                }
-                else light = lamp.GetComponent<Light>();
-                light.color = new Color(1f, 0.72f, 0.32f);
-                light.intensity = 0f;
+                if (lamp != null) lamp.gameObject.SetActive(false);
             }
         }
 
@@ -204,14 +190,20 @@ namespace Neuralis
             StylizedKit.Bench(_root, plaza + new Vector3(3.4f, 0f, -0.4f), Quaternion.Euler(0f, -90f, 0f));
             StylizedKit.Bench(_root, plaza + new Vector3(0.8f, 0f, -3.2f), Quaternion.identity);
 
-            var lampA = StylizedKit.Lamp(_root, plaza + new Vector3(5.6f, 0f, 4.2f));
-            var lampB = StylizedKit.Lamp(_root, plaza + new Vector3(-6.2f, 0f, -3.4f));
-            var lampC = StylizedKit.Lamp(_root, plaza + new Vector3(5.2f, 0f, 12.4f));
-            var lampD = StylizedKit.Lamp(_root, plaza + new Vector3(-5.4f, 0f, 12.8f));
-            _lamps.Add(lampA.GetComponent<Light>());
-            _lamps.Add(lampB.GetComponent<Light>());
-            _lamps.Add(lampC.GetComponent<Light>());
-            _lamps.Add(lampD.GetComponent<Light>());
+            void AddLamp(Vector3 p)
+            {
+                var go = StylizedKit.Lamp(_root, p);
+                var light = go.GetComponentInChildren<Light>(true);
+                if (light != null) _lamps.Add(light);
+            }
+            AddLamp(plaza + new Vector3(5.6f, 0f, 4.2f));
+            AddLamp(plaza + new Vector3(-6.2f, 0f, -3.4f));
+            AddLamp(plaza + new Vector3(5.2f, 0f, 12.4f));
+            AddLamp(plaza + new Vector3(-5.4f, 0f, 12.8f));
+            AddLamp(plaza + new Vector3(4.8f, 0f, -6.4f));
+            AddLamp(plaza + new Vector3(-5.0f, 0f, 18.2f));
+            AddLamp(plaza + new Vector3(5.4f, 0f, 18.6f));
+            AddLamp(plaza + new Vector3(-4.6f, 0f, 4.6f));
 
             if (PackKit.Banner(_root, plaza + new Vector3(6.4f, 0f, 5.5f)) == null)
                 StylizedKit.BannerPole(_root, plaza + new Vector3(6.4f, 0f, 5.5f));
@@ -230,12 +222,6 @@ namespace Neuralis
 
             var gatePos = TownCoords.TileWorld(9, 15);
             StylizedKit.GateArch(_root, gatePos, Quaternion.identity);
-
-            StylizedKit.Cloud(_root, new Vector3(22f, 14.5f, 56f), 1.6f);
-            StylizedKit.Cloud(_root, new Vector3(40f, 15.2f, 62f), 1.45f);
-            StylizedKit.Cloud(_root, new Vector3(14f, 13.8f, 52f), 1.3f);
-            StylizedKit.Cloud(_root, new Vector3(32f, 16.0f, 66f), 1.7f);
-            StylizedKit.Cloud(_root, new Vector3(46f, 14.6f, 58f), 1.35f);
         }
 
         void DressStreetFillers()

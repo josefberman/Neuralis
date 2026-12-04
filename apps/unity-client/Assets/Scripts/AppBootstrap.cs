@@ -135,10 +135,12 @@ namespace Neuralis
             var sky = new Material(skyShader);
             if (sky.HasProperty("_Top"))
             {
-                sky.SetColor("_Top", new Color(0.28f, 0.55f, 0.90f));
-                sky.SetColor("_Horizon", new Color(0.58f, 0.78f, 0.95f));
+                sky.SetColor("_Top", new Color(0.32f, 0.58f, 0.92f));
+                sky.SetColor("_Horizon", new Color(0.62f, 0.80f, 0.96f));
                 sky.SetColor("_Ground", new Color(0.55f, 0.70f, 0.48f));
-                sky.SetFloat("_Exposure", 1.0f);
+                sky.SetColor("_Cloud", new Color(0.98f, 0.99f, 1f));
+                sky.SetFloat("_Exposure", 1.05f);
+                sky.SetFloat("_Night", 0f);
             }
             else
             {
@@ -160,9 +162,9 @@ namespace Neuralis
             volume.priority = 20f;
             var profile = ScriptableObject.CreateInstance<VolumeProfile>();
             var bloom = profile.Add<Bloom>(true);
-            bloom.intensity.Override(0.12f);
-            bloom.threshold.Override(1.25f);
-            bloom.scatter.Override(0.55f);
+            bloom.intensity.Override(0.38f);
+            bloom.threshold.Override(0.82f);
+            bloom.scatter.Override(0.62f);
             var tone = profile.Add<Tonemapping>(true);
             tone.mode.Override(TonemappingMode.ACES);
             var color = profile.Add<ColorAdjustments>(true);
