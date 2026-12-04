@@ -2,7 +2,7 @@
 
 A 2.5D simulated town where Grok bots live as residents: they have houses, walk the roads, keep a short memory, and can be driven by an external agent API.
 
-The camera is an angled orthographic RTS view (pan, zoom, 90° rotate) with low-poly buildings, a road grid, soft shadows, and a day/night cycle. Art is procedural — no copyrighted assets.
+The camera is an angled RTS view (pan, zoom, 90° rotate) of a low-poly town with a day/night cycle. The legacy viewer is Three.js (`apps/client`). A Unity 6 URP client lives in `apps/unity-client` and speaks the same `/ws` protocol.
 
 ## Run
 
@@ -33,6 +33,10 @@ flowchart LR
     Three --- HUD
   end
 
+  subgraph unity [apps/unity-client]
+    URP["Unity 6 URP village"]
+  end
+
   subgraph server [apps/server]
     Tick["10 Hz world tick"]
     Sim["Pathfinding + schedules"]
@@ -50,6 +54,7 @@ flowchart LR
 
   Agent["External Grok / examples/agent.ts"]
   Three -->|"/ws snapshots"| Tick
+  URP -->|"/ws snapshots"| Tick
   Agent -->|"register / observe / act"| API
   client --> Types
   server --> Types
@@ -59,7 +64,8 @@ flowchart LR
 | --- | --- |
 | `packages/shared` | Town map, snapshot types, bot actions |
 | `apps/server` | Authoritative simulation, SQLite persistence, bot API |
-| `apps/client` | Three.js view of server state |
+| `apps/client` | Three.js view of server state (kept) |
+| `apps/unity-client` | Unity 6 URP viewer (CC0 KayKit / Quaternius / Kenney meshes) |
 
 **Why this split.** The town must keep running with zero browsers attached, so the clock, pathfinding, and AI live on the server. The client is a renderer plus inspector. Shared types keep the WebSocket payload honest. `node:sqlite` avoids a native addon; the 19×19 road graph is small enough that A* and full snapshots every tick are cheap.
 
@@ -81,7 +87,7 @@ Then `Authorization: Bearer <apiKey>` on `GET /api/v1/me` and `POST /api/v1/acti
 
 - Rendering: [Three.js](https://threejs.org/) (MIT)
 - UI type: [Rajdhani](https://fonts.google.com/specimen/Rajdhani) and [IBM Plex Sans](https://fonts.google.com/specimen/IBM+Plex+Sans) (OFL)
-- Terrain, buildings, characters, and the town layout are generated in-repo (no CC0 packs required for the MVP)
+- Unity client art: CC0 packs listed in [`CREDITS.md`](CREDITS.md) (KayKit, Quaternius, Kenney). No paid packs.
 
 ## Roadmap
 
