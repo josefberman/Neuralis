@@ -78,6 +78,9 @@ export interface WorldSnapshot {
   tick: number;
   timeOfDay: number;
   day: number;
+  date?: string;
+  sunrise?: number;
+  sunset?: number;
   residents: Resident[];
   places: Place[];
   map: TownMap;

@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -126,19 +127,61 @@ namespace Neuralis
         public void OnSnapshot(WorldSnapshot world)
         {
             _world = world;
-            town.EnsureWorld(world);
-            residents.Sync(world, iso.Cam != null ? iso.Cam.GetComponent<Camera>() : Camera.main);
-            clock.Apply(world.timeOfDay);
-            town.SetNightWindows(clock.Phase == "Night" || clock.Phase == "Dusk");
-            hud.Apply(world, clock.Phase);
-            if (world.chats != null && world.chats.Length > 0)
+            try
             {
-                var last = world.chats[world.chats.Length - 1];
-                if (last.id != _lastChatId)
+                clock.Apply(world.timeOfDay, world.sunrise, world.sunset);
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("clock.Apply failed: " + e);
+            }
+            try
+            {
+                hud.Apply(world, clock != null ? clock.Phase : "");
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("hud.Apply failed: " + e);
+            }
+            try
+            {
+                town.EnsureWorld(world);
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("town.EnsureWorld failed: " + e);
+            }
+            try
+            {
+                residents.Sync(world, iso.Cam != null ? iso.Cam.GetComponent<Camera>() : Camera.main);
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("residents.Sync failed: " + e);
+            }
+            try
+            {
+                town.SetNightWindows(clock != null && (clock.Phase == "Night" || clock.Phase == "Dusk"));
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("town.SetNightWindows failed: " + e);
+            }
+            try
+            {
+                if (world.chats != null && world.chats.Length > 0)
                 {
-                    _lastChatId = last.id;
-                    residents.ShowSpeech(last.residentId, last.text);
+                    var last = world.chats[world.chats.Length - 1];
+                    if (last.id != _lastChatId)
+                    {
+                        _lastChatId = last.id;
+                        residents.ShowSpeech(last.residentId, last.text);
+                    }
                 }
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("chat speech failed: " + e);
             }
         }
 
@@ -150,9 +193,14 @@ namespace Neuralis
 
         void ApplySky()
         {
-            var skyShader = Shader.Find("Neuralis/SkyGradient") ?? Shader.Find("Skybox/Procedural");
-            if (skyShader == null) return;
-            var sky = new Material(skyShader);
+            var skyShader = ShaderLib.Sky;
+            if (skyShader == null)
+            {
+                Debug.LogError("Neuralis: sky shader missing");
+                return;
+            }
+            var sky = ShaderLib.Create(skyShader, Color.white);
+            if (sky == null) return;
             if (sky.HasProperty("_Top"))
             {
                 sky.SetColor("_Top", new Color(0.32f, 0.58f, 0.92f));

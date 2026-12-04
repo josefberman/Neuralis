@@ -5,12 +5,18 @@ import {
   MINUTES_PER_TICK,
   WALK_SPEED,
   buildTownMap,
+  calendarDaysBetween,
   clockFromMinutes,
   doorTile,
+  envNow,
   formatClock,
+  jerusalemLocal,
   nearestWalkable,
+  resolveClockMode,
+  sunriseSunsetMinutes,
   tileCenter,
   type ChatLine,
+  type ClockMode,
   type Place,
   type Resident,
   type TownMap,
@@ -27,16 +33,30 @@ export interface PersistedWorld {
   tick: number;
   timeOfDay: number;
   day: number;
+  date?: string;
+  foundedAt?: string;
   residents: Resident[];
   places: Place[];
   chats: ChatLine[];
   lastRosterSyncAt?: number;
 }
 
+export interface WorldOptions {
+  clock?: ClockMode;
+  now?: () => Date;
+  foundedAt?: string;
+}
+
 export class World {
   tick = 0;
   timeOfDay = 7 * 60;
   day = 1;
+  date = "";
+  foundedAt = "";
+  sunrise = 6 * 60;
+  sunset = 18 * 60;
+  readonly clockMode: ClockMode;
+  now: () => Date;
   readonly map: TownMap;
   residents = new Map<string, Resident>();
   places = new Map<string, Place>();
@@ -46,7 +66,10 @@ export class World {
   lastRosterSyncAt = 0;
   listeners = new Set<(snap: WorldSnapshot) => void>();
 
-  constructor() {
+  constructor(opts: WorldOptions = {}) {
+    this.clockMode = opts.clock ?? resolveClockMode(process.env.NEURALIS_CLOCK);
+    this.now = opts.now ?? (() => envNow(process.env.NEURALIS_NOW));
+    this.foundedAt = opts.foundedAt ?? "";
     this.map = buildTownMap();
     this.resetSeed();
   }
@@ -60,14 +83,24 @@ export class World {
     for (const r of residents) this.residents.set(r.id, r);
     this.chats = [];
     this.tick = 0;
-    this.timeOfDay = 7 * 60;
-    this.day = 1;
+    if (this.clockMode === "israel") {
+      const local = jerusalemLocal(this.now());
+      this.foundedAt = this.foundedAt || local.date;
+      this.syncWallClock();
+    } else {
+      this.timeOfDay = 7 * 60;
+      this.day = 1;
+      this.date = this.foundedAt || "";
+      this.refreshSun();
+    }
   }
 
   load(data: PersistedWorld, keys: Record<string, string>): void {
     this.tick = data.tick;
     this.timeOfDay = data.timeOfDay;
     this.day = data.day;
+    this.foundedAt = data.foundedAt ?? this.foundedAt;
+    this.date = data.date ?? this.date;
     this.places.clear();
     this.residents.clear();
     for (const p of data.places) this.places.set(p.id, p);
@@ -93,6 +126,8 @@ export class World {
       this.residents.delete(r.id);
       home.occupantIds = home.occupantIds.filter((id) => id !== r.id);
     }
+    if (this.clockMode === "israel") this.syncWallClock();
+    else this.refreshSun();
   }
 
   persist(): { world: PersistedWorld; keys: Record<string, string> } {
@@ -101,6 +136,8 @@ export class World {
         tick: this.tick,
         timeOfDay: this.timeOfDay,
         day: this.day,
+        date: this.date,
+        foundedAt: this.foundedAt,
         residents: [...this.residents.values()],
         places: [...this.places.values()],
         chats: this.chats,
@@ -115,6 +152,9 @@ export class World {
       tick: this.tick,
       timeOfDay: this.timeOfDay,
       day: this.day,
+      date: this.date,
+      sunrise: this.sunrise,
+      sunset: this.sunset,
       residents: [...this.residents.values()].map((r) =>
         decorateResident(cloneResident(r), this.botProfiles.get(r.id)),
       ),
@@ -126,19 +166,53 @@ export class World {
 
   step(): void {
     this.tick += 1;
-    this.timeOfDay += MINUTES_PER_TICK;
-    if (this.timeOfDay >= MINUTES_PER_DAY) {
-      this.timeOfDay -= MINUTES_PER_DAY;
-      this.day += 1;
-      for (const r of this.residents.values()) {
-        this.remember(r, `A new day in Neuralis — day ${this.day}.`);
+    if (this.clockMode === "israel") {
+      this.syncWallClock();
+    } else {
+      this.timeOfDay += MINUTES_PER_TICK;
+      if (this.timeOfDay >= MINUTES_PER_DAY) {
+        this.timeOfDay -= MINUTES_PER_DAY;
+        this.day += 1;
+        for (const r of this.residents.values()) {
+          this.remember(r, `A new day in Neuralis — day ${this.day}.`);
+        }
       }
+      this.refreshSun();
     }
 
     for (const r of this.residents.values()) {
       this.advanceMovement(r);
       if (r.kind === "demo") stepDemoAi(this, r);
     }
+  }
+
+  syncWallClock(): void {
+    const local = jerusalemLocal(this.now());
+    if (!this.foundedAt) this.foundedAt = local.date;
+    const prev = this.date;
+    this.date = local.date;
+    this.timeOfDay = local.minutes;
+    this.day = Math.max(1, calendarDaysBetween(this.foundedAt, local.date) + 1);
+    this.refreshSun();
+    if (prev && prev !== local.date) {
+      for (const r of this.residents.values()) {
+        this.remember(r, `A new day in Neuralis — ${local.date}.`);
+      }
+    }
+  }
+
+  refreshSun(): void {
+    const at = this.clockMode === "israel" ? this.now() : this.simDate();
+    const sun = sunriseSunsetMinutes(at);
+    this.sunrise = sun.sunrise;
+    this.sunset = sun.sunset;
+  }
+
+  private simDate(): Date {
+    const base = this.foundedAt || jerusalemLocal(this.now()).date;
+    const [y, m, d] = base.split("-").map(Number);
+    const minutes = ((this.timeOfDay % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+    return new Date(Date.UTC(y ?? 2026, (m ?? 1) - 1, (d ?? 1) + (this.day - 1), 0, minutes));
   }
 
   remember(resident: Resident, text: string): void {

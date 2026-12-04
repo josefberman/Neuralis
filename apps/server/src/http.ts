@@ -27,7 +27,7 @@ import {
   syncRoster,
   upsertByExternalId,
 } from "./bots.js";
-import { ChatStore } from "./chatStore.js";
+import { ChatStore, type ImportMessage } from "./chatStore.js";
 import { observe } from "./observe.js";
 import { buildWebhookPayload, deliverWebhook } from "./webhooks.js";
 import type { World } from "./world.js";
@@ -429,6 +429,41 @@ export async function buildServer(world: World, opts?: ServerOptions) {
       });
     }
     return { conversation: conv, message };
+  });
+
+  app.post("/api/v1/owner/bots/:id/import", async (req, reply) => {
+    if (!requireOwner(req, reply, ownerToken)) return;
+    const { id } = req.params as { id: string };
+    const resident = world.residents.get(id);
+    if (!resident || resident.kind !== "agent") return reply.code(404).send({ error: "Bot not found" });
+    const body = (req.body ?? {}) as { messages?: unknown };
+    if (!Array.isArray(body.messages)) return reply.code(400).send({ error: "messages is required" });
+    if (body.messages.length > 500) {
+      return reply.code(400).send({ error: "at most 500 messages per call" });
+    }
+    const conv = chat.ownerConversation(id);
+    const { inserted, skipped } = chat.importAppMessages(conv.id, body.messages as ImportMessage[], {
+      botId: id,
+      botName: resident.name,
+    });
+    for (const message of inserted) {
+      emit({ type: "chat_message", conversationId: conv.id, message });
+    }
+    return { conversation: conv, inserted: inserted.length, skipped };
+  });
+
+  app.get("/api/v1/owner/bots/:id/sync-state", async (req, reply) => {
+    if (!requireOwner(req, reply, ownerToken)) return;
+    const { id } = req.params as { id: string };
+    const resident = world.residents.get(id);
+    if (!resident || resident.kind !== "agent") return reply.code(404).send({ error: "Bot not found" });
+    const conv = chat.ownerConversation(id);
+    const latest = chat.latestAppImport(conv.id);
+    return {
+      conversation_id: conv.id,
+      created_at: latest?.createdAt ?? null,
+      external_id: latest?.externalId ?? null,
+    };
   });
 
   // --- bot chat ---

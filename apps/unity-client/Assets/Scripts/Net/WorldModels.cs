@@ -23,6 +23,9 @@ namespace Neuralis
         public int tick;
         public float timeOfDay;
         public int day;
+        public string date;
+        public float sunrise;
+        public float sunset;
         public Resident[] residents;
         public Place[] places;
         public TownMap map;
@@ -77,6 +80,9 @@ namespace Neuralis
         public string text;
         public string[] images;
         public long createdAt;
+        public string source;
+        public string originId;
+        public string externalId;
     }
 
     [Serializable]

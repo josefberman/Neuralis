@@ -47,11 +47,10 @@ namespace Neuralis
         {
             var key = color.GetHashCode() * 397 ^ smoothness.GetHashCode() ^ (metallic.GetHashCode() * 17);
             if (LitCache.TryGetValue(key, out var cached) && cached != null) return cached;
-            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            var m = new Material(shader) { color = color };
-            m.SetColor("_BaseColor", color);
-            m.SetFloat("_Smoothness", smoothness);
-            m.SetFloat("_Metallic", metallic);
+            var m = ShaderLib.Create(ShaderLib.Lit, color);
+            if (m == null) return null;
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", smoothness);
+            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", metallic);
             LitCache[key] = m;
             return m;
         }
@@ -59,6 +58,7 @@ namespace Neuralis
         public static Material Flat(Color color, float smoothness = 0.04f)
         {
             var m = Lit(color, smoothness, 0f);
+            if (m == null) return null;
             if (m.HasProperty("_SpecularHighlights")) m.SetFloat("_SpecularHighlights", 0f);
             if (m.HasProperty("_EnvironmentReflections")) m.SetFloat("_EnvironmentReflections", 0f);
             m.DisableKeyword("_SPECULARHIGHLIGHTS_ON");
@@ -68,8 +68,8 @@ namespace Neuralis
 
         public static Material WaterMat()
         {
-            var shader = Shader.Find("Neuralis/WaterLit") ?? Shader.Find("Universal Render Pipeline/Lit");
-            var m = new Material(shader);
+            var m = ShaderLib.Create(ShaderLib.Water, Water);
+            if (m == null) return Lit(Water, 0.96f);
             m.SetColor("_BaseColor", Water);
             m.color = Water;
             var nrm = MakeRippleNormal(128);
@@ -85,17 +85,13 @@ namespace Neuralis
 
         public static Material UnlitAccent(Color color)
         {
-            var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Universal Render Pipeline/Lit");
-            var m = new Material(shader) { color = color };
-            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", color);
-            if (m.HasProperty("_Color")) m.SetColor("_Color", color);
-            return m;
+            return ShaderLib.Create(ShaderLib.Unlit, color);
         }
 
         public static Material Emissive(Color color, float intensity = 4f)
         {
-            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            var m = new Material(shader) { color = color };
+            var m = ShaderLib.Create(ShaderLib.Lit, color);
+            if (m == null) return null;
             m.SetColor("_BaseColor", color);
             m.SetFloat("_Smoothness", 0.35f);
             m.SetFloat("_Metallic", 0f);

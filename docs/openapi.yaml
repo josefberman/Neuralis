@@ -99,8 +99,67 @@ paths:
           description: Rejected
         "401":
           description: Unauthorized
+  /api/v1/owner/bots/{id}/import:
+    post:
+      summary: Import Grok Bot app messages into the owner↔bot village conversation
+      description: |
+        Owner Bearer. Appends up to 500 messages using each line's original created_at.
+        Idempotent on (conversation, external_id). Does not fire the bot webhook.
+      security: [{ ownerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [messages]
+              properties:
+                messages:
+                  type: array
+                  maxItems: 500
+                  items:
+                    type: object
+                    required: [external_id, sender_kind, text, created_at]
+                    properties:
+                      external_id: { type: string }
+                      sender_kind: { enum: [owner, bot] }
+                      text: { type: string }
+                      created_at: { type: integer, description: epoch milliseconds }
+                      images:
+                        type: array
+                        items: { type: string }
+      responses:
+        "200":
+          description: inserted and skipped counts
+        "400":
+          description: Missing messages or more than 500
+        "401":
+          description: Owner token required
+        "404":
+          description: Bot not found
+  /api/v1/owner/bots/{id}/sync-state:
+    get:
+      summary: Newest imported app message cursor
+      security: [{ ownerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: created_at and external_id of the latest source=app message
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
+    ownerAuth:
+      type: http
+      scheme: bearer
+      description: Neuralis owner token (nlis_own_…)

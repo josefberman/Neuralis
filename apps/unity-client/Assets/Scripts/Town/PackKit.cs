@@ -210,8 +210,8 @@ namespace Neuralis
             if (root == null) return;
             var rb = Encapsulate(root);
             var roofLine = rb.min.y + rb.size.y * 0.55f;
-            var twoTone = Shader.Find("Neuralis/BuildingTwoTone");
-            if (twoTone != null)
+            var twoTone = ShaderLib.BuildingTwoTone;
+            if (twoTone != null && twoTone != ShaderLib.Error)
             {
                 Texture map = null;
                 foreach (var r in root.GetComponentsInChildren<Renderer>())

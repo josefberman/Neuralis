@@ -608,4 +608,141 @@ describe("owner roster sync", () => {
       await close();
     }
   });
+
+  it("imports app chat idempotently, keeps created_at order, and skips the webhook", async () => {
+    const { app, close } = await harness();
+    let hooks = 0;
+    const stub = createServer((_req, res) => {
+      hooks += 1;
+      res.writeHead(200).end("ok");
+    });
+    await new Promise<void>((resolve) => stub.listen(0, "127.0.0.1", resolve));
+    const addr = stub.address();
+    const port = typeof addr === "object" && addr ? addr.port : 0;
+    try {
+      const created = await app.inject({
+        method: "POST",
+        url: "/api/v1/owner/bots",
+        headers: owner,
+        payload: {
+          name: "Willow",
+          title: "plaza poet",
+          brain: {
+            webhook_url: `http://127.0.0.1:${port}/hook`,
+            webhook_secret: "s3cret",
+          },
+        },
+      });
+      const bot = created.json().bot as { id: string };
+
+      const village = await app.inject({
+        method: "POST",
+        url: `/api/v1/owner/bots/${bot.id}/messages`,
+        headers: owner,
+        payload: { text: "written in the village" },
+      });
+      expect(village.statusCode).toBe(200);
+      const start = Date.now();
+      while (hooks === 0 && Date.now() - start < 4000) {
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      expect(hooks).toBe(1);
+      const villageMsg = village.json().message as { id: string; source: string; originId: string };
+      expect(villageMsg.source).toBe("village");
+      expect(villageMsg.originId).toBe(villageMsg.id);
+
+      const payload = {
+        messages: [
+          {
+            external_id: "app-late",
+            sender_kind: "bot",
+            text: "later app reply",
+            created_at: 3_000,
+          },
+          {
+            external_id: "app-first",
+            sender_kind: "owner",
+            text: "first app line",
+            created_at: 1_000,
+            images: [],
+          },
+          {
+            external_id: "app-mid",
+            sender_kind: "owner",
+            text: "middle app line",
+            created_at: 2_000,
+          },
+        ],
+      };
+      const first = await app.inject({
+        method: "POST",
+        url: `/api/v1/owner/bots/${bot.id}/import`,
+        headers: owner,
+        payload,
+      });
+      expect(first.statusCode).toBe(200);
+      expect(first.json()).toMatchObject({ inserted: 3, skipped: 0 });
+
+      const again = await app.inject({
+        method: "POST",
+        url: `/api/v1/owner/bots/${bot.id}/import`,
+        headers: owner,
+        payload,
+      });
+      expect(again.statusCode).toBe(200);
+      expect(again.json()).toMatchObject({ inserted: 0, skipped: 3 });
+
+      await new Promise((r) => setTimeout(r, 400));
+      expect(hooks).toBe(1);
+
+      const hist = await app.inject({
+        method: "GET",
+        url: `/api/v1/owner/bots/${bot.id}/messages?limit=80`,
+        headers: owner,
+      });
+      const messages = hist.json().messages as {
+        text: string;
+        source: string;
+        externalId?: string;
+        originId?: string;
+        createdAt: number;
+      }[];
+      expect(messages.map((m) => m.text)).toEqual([
+        "first app line",
+        "middle app line",
+        "later app reply",
+        "written in the village",
+      ]);
+      expect(messages.slice(0, 3).every((m) => m.source === "app")).toBe(true);
+      expect(messages[0]?.externalId).toBe("app-first");
+      expect(messages[3]?.source).toBe("village");
+      expect(messages[3]?.originId).toBe(villageMsg.id);
+
+      const state = await app.inject({
+        method: "GET",
+        url: `/api/v1/owner/bots/${bot.id}/sync-state`,
+        headers: owner,
+      });
+      expect(state.statusCode).toBe(200);
+      expect(state.json()).toMatchObject({ created_at: 3_000, external_id: "app-late" });
+
+      const over = await app.inject({
+        method: "POST",
+        url: `/api/v1/owner/bots/${bot.id}/import`,
+        headers: owner,
+        payload: {
+          messages: Array.from({ length: 501 }, (_, i) => ({
+            external_id: `x-${i}`,
+            sender_kind: "owner",
+            text: "n",
+            created_at: i,
+          })),
+        },
+      });
+      expect(over.statusCode).toBe(400);
+    } finally {
+      stub.close();
+      await close();
+    }
+  });
 });

@@ -7,6 +7,14 @@ import type { ChatMessage } from "@neuralis/shared";
 
 export type ConversationKind = "owner_bot" | "bot_bot";
 
+export interface ImportMessage {
+  external_id?: string;
+  sender_kind?: string;
+  text?: string;
+  created_at?: number;
+  images?: unknown[];
+}
+
 export interface Conversation {
   id: string;
   kind: ConversationKind;
@@ -50,9 +58,13 @@ export class ChatStore {
         text TEXT NOT NULL,
         images TEXT NOT NULL,
         created_at INTEGER NOT NULL,
-        peer_bot_id TEXT
+        peer_bot_id TEXT,
+        source TEXT NOT NULL DEFAULT 'village',
+        external_id TEXT,
+        origin_id TEXT
       );
       CREATE INDEX IF NOT EXISTS messages_conv_created ON messages (conversation_id, created_at);
+      CREATE INDEX IF NOT EXISTS messages_conv_origin ON messages (conversation_id, origin_id);
       CREATE TABLE IF NOT EXISTS deliveries (
         id TEXT PRIMARY KEY,
         message_id TEXT NOT NULL,
@@ -63,6 +75,19 @@ export class ChatStore {
         updated_at INTEGER NOT NULL
       );
     `);
+    this.migrateMessages();
+  }
+
+  private migrateMessages(): void {
+    const cols = this.db.prepare("PRAGMA table_info(messages)").all() as { name: string }[];
+    const names = new Set(cols.map((c) => c.name));
+    if (!names.has("source")) this.db.exec("ALTER TABLE messages ADD COLUMN source TEXT NOT NULL DEFAULT 'village'");
+    if (!names.has("external_id")) this.db.exec("ALTER TABLE messages ADD COLUMN external_id TEXT");
+    if (!names.has("origin_id")) this.db.exec("ALTER TABLE messages ADD COLUMN origin_id TEXT");
+    this.db.exec(
+      "CREATE UNIQUE INDEX IF NOT EXISTS messages_conv_external ON messages (conversation_id, external_id) WHERE external_id IS NOT NULL AND external_id != ''",
+    );
+    this.db.exec("UPDATE messages SET origin_id = id WHERE origin_id IS NULL OR origin_id = ''");
   }
 
   ownerConversation(botId: string): Conversation {
@@ -118,22 +143,103 @@ export class ChatStore {
     text: string;
     images?: string[];
     peerBotId?: string;
+    createdAt?: number;
+    source?: ChatMessage["source"];
+    externalId?: string;
+    originId?: string;
   }): ChatMessage {
     const now = Date.now();
+    const id = crypto.randomUUID();
+    const source = input.source === "app" ? "app" : "village";
     const msg: ChatMessage = {
-      id: crypto.randomUUID(),
+      id,
       conversationId: input.conversationId,
       senderId: input.senderId,
       senderKind: input.senderKind,
       senderName: input.senderName,
       text: input.text,
       images: input.images ?? [],
-      createdAt: now,
+      createdAt: input.createdAt ?? now,
       peerBotId: input.peerBotId,
+      source,
+      externalId: input.externalId,
+      originId: source === "village" ? (input.originId ?? id) : input.originId,
     };
+    this.insertMessage(msg);
+    this.db
+      .prepare("UPDATE conversations SET updated_at = ? WHERE id = ?")
+      .run(Math.max(now, msg.createdAt), input.conversationId);
+    return msg;
+  }
+
+  importAppMessages(
+    conversationId: string,
+    items: ImportMessage[],
+    ctx: { botId: string; botName: string },
+  ): { inserted: ChatMessage[]; skipped: number } {
+    const inserted: ChatMessage[] = [];
+    let skipped = 0;
+    const exists = this.db.prepare(
+      "SELECT id FROM messages WHERE conversation_id = ? AND external_id = ?",
+    );
+    let latest = Date.now();
+    for (const item of items) {
+      const externalId = String(item.external_id ?? "").trim();
+      const senderKind = item.sender_kind;
+      const createdAt = Number(item.created_at);
+      if (!externalId || (senderKind !== "owner" && senderKind !== "bot") || !Number.isFinite(createdAt)) {
+        skipped += 1;
+        continue;
+      }
+      if (exists.get(conversationId, externalId)) {
+        skipped += 1;
+        continue;
+      }
+      const images = Array.isArray(item.images)
+        ? item.images.filter((u): u is string => typeof u === "string").slice(0, 8)
+        : [];
+      const msg: ChatMessage = {
+        id: crypto.randomUUID(),
+        conversationId,
+        senderId: senderKind === "bot" ? ctx.botId : "owner",
+        senderKind,
+        senderName: senderKind === "bot" ? ctx.botName : "Josef",
+        text: String(item.text ?? ""),
+        images,
+        createdAt,
+        source: "app",
+        externalId,
+      };
+      try {
+        this.insertMessage(msg);
+        inserted.push(msg);
+        if (createdAt > latest) latest = createdAt;
+      } catch (err) {
+        const text = err instanceof Error ? err.message : String(err);
+        if (text.includes("UNIQUE") || text.includes("unique")) skipped += 1;
+        else throw err;
+      }
+    }
+    if (inserted.length) {
+      this.db.prepare("UPDATE conversations SET updated_at = ? WHERE id = ?").run(latest, conversationId);
+    }
+    return { inserted, skipped };
+  }
+
+  latestAppImport(conversationId: string): { createdAt: number; externalId: string } | null {
+    const row = this.db
+      .prepare(
+        "SELECT created_at, external_id FROM messages WHERE conversation_id = ? AND source = 'app' AND external_id IS NOT NULL AND external_id != '' ORDER BY created_at DESC LIMIT 1",
+      )
+      .get(conversationId) as { created_at: number; external_id: string } | undefined;
+    if (!row) return null;
+    return { createdAt: row.created_at, externalId: row.external_id };
+  }
+
+  private insertMessage(msg: ChatMessage): void {
     this.db
       .prepare(
-        "INSERT INTO messages (id, conversation_id, sender_id, sender_kind, sender_name, text, images, created_at, peer_bot_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO messages (id, conversation_id, sender_id, sender_kind, sender_name, text, images, created_at, peer_bot_id, source, external_id, origin_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       )
       .run(
         msg.id,
@@ -145,11 +251,10 @@ export class ChatStore {
         JSON.stringify(msg.images),
         msg.createdAt,
         msg.peerBotId ?? null,
+        msg.source ?? "village",
+        msg.externalId ?? null,
+        msg.originId ?? null,
       );
-    this.db
-      .prepare("UPDATE conversations SET updated_at = ? WHERE id = ?")
-      .run(now, input.conversationId);
-    return msg;
   }
 
   history(conversationId: string, opts: { before?: number; limit?: number } = {}): ChatMessage[] {
@@ -249,6 +354,9 @@ interface RawMsg {
   images: string;
   created_at: number;
   peer_bot_id: string | null;
+  source?: string | null;
+  external_id?: string | null;
+  origin_id?: string | null;
 }
 
 interface RawDel {
@@ -289,5 +397,8 @@ function fromMsg(r: RawMsg): ChatMessage {
     images,
     createdAt: r.created_at,
     peerBotId: r.peer_bot_id ?? undefined,
+    source: r.source === "app" ? "app" : "village",
+    externalId: r.external_id || undefined,
+    originId: r.origin_id || undefined,
   };
 }

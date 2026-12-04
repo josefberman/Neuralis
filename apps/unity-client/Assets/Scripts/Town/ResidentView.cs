@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 #if UNITY_EDITOR
@@ -253,10 +254,9 @@ namespace Neuralis
             var tex = FindAdventurerTexture(n) ?? GrabImportedTexture(go);
             if (n.Contains("knight") && tex is Texture2D knightTex)
                 tex = LiftDarkMetal(knightTex);
-            var shader = Shader.Find("Universal Render Pipeline/Unlit")
-                         ?? Shader.Find("Unlit/Texture")
-                         ?? Shader.Find("Universal Render Pipeline/Lit");
-            var mat = new Material(shader);
+            var shader = ShaderLib.UnlitTexture ?? ShaderLib.Unlit ?? ShaderLib.Lit;
+            var mat = ShaderLib.Create(shader, Color.white);
+            if (mat == null) return;
             var lift = Color.white;
             if (tex == null)
             {
@@ -489,8 +489,8 @@ namespace Neuralis
                 _ring.transform.localScale = new Vector3(1.15f, 0.025f, 1.15f);
                 var col = _ring.GetComponent<Collider>();
                 if (col != null) col.enabled = false;
-                var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
-                var mat = new Material(sh);
+                var mat = ShaderLib.Create(ShaderLib.Unlit, Color.white);
+                if (mat == null) return;
                 var coral = new Color(0.86f, 0.42f, 0.48f, 0.95f);
                 mat.color = coral;
                 if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", coral);
@@ -525,23 +525,25 @@ namespace Neuralis
                     img.type = Image.Type.Sliced;
                     img.color = new Color(1f, 0.98f, 0.94f, 0.96f);
                     img.raycastTarget = false;
-                    var labelGo = new GameObject("Line", typeof(RectTransform), typeof(Text));
+                    var labelGo = new GameObject("Line", typeof(RectTransform), typeof(TextMeshProUGUI));
                     labelGo.transform.SetParent(_speech.transform, false);
                     var lrt = labelGo.GetComponent<RectTransform>();
                     lrt.anchorMin = Vector2.zero;
                     lrt.anchorMax = Vector2.one;
                     lrt.offsetMin = new Vector2(12f, 8f);
                     lrt.offsetMax = new Vector2(-12f, -8f);
-                    var label = labelGo.GetComponent<Text>();
-                    label.font = VillageChrome.Font();
-                    label.fontSize = 22;
+                    var label = labelGo.GetComponent<TextMeshProUGUI>();
+                    label.font = VillageChrome.TmpFont();
+                    label.fontSize = 18;
+                    label.enableAutoSizing = false;
                     label.color = new Color(0.22f, 0.16f, 0.12f);
-                    label.alignment = TextAnchor.MiddleCenter;
-                    label.horizontalOverflow = HorizontalWrapMode.Wrap;
-                    label.verticalOverflow = VerticalWrapMode.Truncate;
+                    label.alignment = TextAlignmentOptions.Center;
+                    label.enableWordWrapping = true;
+                    label.overflowMode = TextOverflowModes.Truncate;
                     label.raycastTarget = false;
+                    label.extraPadding = true;
                 }
-                var body = _speech.GetComponentInChildren<Text>();
+                var body = _speech.GetComponentInChildren<TMP_Text>();
                 if (body != null) body.text = TwoLine(text);
                 var cg = _speech.GetComponent<CanvasGroup>();
                 if (cg != null) cg.alpha = 1f;

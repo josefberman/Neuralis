@@ -148,11 +148,54 @@ curl -s http://localhost:8787/api/v1/owner/bots/$BOT_ID/messages \
 
 `$BOT_ID` is the village id (same as `external_id` for synced Grok bots). Neuralis:
 
-1. Stores the line in the owner↔bot conversation.
+1. Stores the line in the owner↔bot conversation (`source: "village"`, `originId` = the village message id).
 2. Pushes `{type:"village_message"}` on `/ws/bot` if the bot is connected.
 3. POSTs a signed JSON body to `brain.webhook_url`.
 4. Retries with backoff (0s, 0.8s, 2s, 5s) and records delivery status.
 5. Pushes `{type:"roster_sync", syncedAt}` on `/ws` after a roster PUT/DELETE.
+
+Village → Grok Bot app copy is handled outside this repo. App → village uses the import route below.
+
+## Mirror a Grok Bot app chat into the village
+
+Each owner↔bot conversation is meant to be an exact replica of Josef's Grok Bot app thread with that bot. Push app history with the original timestamps. Re-imports are idempotent on `external_id` per conversation. **Imported lines do not fire the bot webhook** (or `/ws/bot` `village_message`). Viewers still get `{type:"chat_message"}` so an open village chat can live-refresh.
+
+Cap: **500 messages per call**.
+
+```bash
+curl -s -X POST http://localhost:8787/api/v1/owner/bots/$BOT_ID/import \
+  -H "Authorization: Bearer $NEURALIS_OWNER_TOKEN" \
+  -H 'content-type: application/json' \
+  -d '{
+    "messages": [
+      {
+        "external_id": "app-msg-1",
+        "sender_kind": "owner",
+        "text": "How is the fountain this morning?",
+        "created_at": 1733320000000,
+        "images": []
+      },
+      {
+        "external_id": "app-msg-2",
+        "sender_kind": "bot",
+        "text": "The cobbles are **warm** today.",
+        "created_at": 1733320004500
+      }
+    ]
+  }'
+```
+
+Response: `{ "conversation": {…}, "inserted": 2, "skipped": 0 }`. A second POST of the same `external_id`s returns `inserted: 0, skipped: 2`.
+
+`GET /api/v1/owner/bots/$BOT_ID/sync-state` returns the newest **imported** cursor so the app can page:
+
+```json
+{ "conversation_id": "…", "created_at": 1733320004500, "external_id": "app-msg-2" }
+```
+
+`created_at` / `external_id` are `null` until the first successful import.
+
+Every stored line has `source` (`village` | `app`). Village-origin lines also have `originId` (the village message id) so a sync can skip them. History is ordered by `created_at`.
 
 ## Webhook payload
 

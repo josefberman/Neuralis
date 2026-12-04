@@ -2,6 +2,7 @@
 using System;
 using System.IO;
 using System.Reflection;
+using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -55,6 +56,9 @@ namespace Neuralis.Editor
                 EnableBothInputBackends();
                 AddSsao(renderer);
                 FixVendorTextures();
+                EnsureShaderResources();
+                EnsureWebGlPlayer();
+                EnsureTmp();
                 EnsureScene();
                 AssetDatabase.SaveAssets();
                 AssetDatabase.Refresh();
@@ -112,6 +116,152 @@ namespace Neuralis.Editor
                 AssetDatabase.CreateFolder("Assets", "Settings");
             if (!AssetDatabase.IsValidFolder("Assets/Scenes"))
                 AssetDatabase.CreateFolder("Assets", "Scenes");
+            if (!AssetDatabase.IsValidFolder("Assets/Resources"))
+                AssetDatabase.CreateFolder("Assets", "Resources");
+            if (!AssetDatabase.IsValidFolder("Assets/Resources/Shaders"))
+                AssetDatabase.CreateFolder("Assets/Resources", "Shaders");
+        }
+
+        static void EnsureWebGlPlayer()
+        {
+            PlayerSettings.WebGL.template = "PROJECT:Neuralis";
+            PlayerSettings.WebGL.decompressionFallback = true;
+            PlayerSettings.defaultWebScreenWidth = 1920;
+            PlayerSettings.defaultWebScreenHeight = 1080;
+            QualitySettings.SetQualityLevel(1, true);
+            QualitySettings.antiAliasing = 4;
+            var qualityAssets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/QualitySettings.asset");
+            if (qualityAssets != null && qualityAssets.Length > 0)
+            {
+                var qso = new SerializedObject(qualityAssets[0]);
+                var map = qso.FindProperty("m_PerPlatformDefaultQuality");
+                if (map != null)
+                {
+                    for (var i = 0; i < map.arraySize; i++)
+                    {
+                        var e = map.GetArrayElementAtIndex(i);
+                        var first = e.FindPropertyRelative("first");
+                        var second = e.FindPropertyRelative("second");
+                        if (first != null && second != null && first.stringValue == "WebGL")
+                            second.intValue = 1;
+                    }
+                    qso.ApplyModifiedPropertiesWithoutUndo();
+                }
+            }
+            foreach (var path in new[] { SettingsDir + "/PC_RPAsset.asset", SettingsDir + "/Mobile_RPAsset.asset", SettingsDir + "/NeuralisURP.asset" })
+            {
+                var urp = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(path);
+                if (urp == null) continue;
+                var so = new SerializedObject(urp);
+                Set(so, "m_RenderScale", 1f);
+                Set(so, "m_MSAA", 4);
+                Set(so, "m_MsaaSampleCount", 4);
+                so.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(urp);
+            }
+        }
+
+        static void EnsureTmp()
+        {
+            try
+            {
+                TMP_PackageResourceImporter.ImportResources(true, false, false);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("TMP essentials: " + e.Message);
+            }
+        }
+
+        static Material EnsureMat(string name, string shaderName, bool emission = false, bool normal = false)
+        {
+            var path = "Assets/Resources/Shaders/" + name + ".mat";
+            var shader = Shader.Find(shaderName);
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(shader != null ? shader : Shader.Find("Hidden/InternalErrorShader"));
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            else if (shader != null)
+            {
+                mat.shader = shader;
+            }
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
+            if (emission)
+            {
+                mat.EnableKeyword("_EMISSION");
+                if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", Color.black);
+            }
+            if (normal) mat.EnableKeyword("_NORMALMAP");
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        static void EnsureShaderResources()
+        {
+            EnsureFolders();
+            var lit = EnsureMat("URPLit", "Universal Render Pipeline/Lit", emission: true, normal: true);
+            var unlit = EnsureMat("URPUnlit", "Universal Render Pipeline/Unlit");
+            var twoTone = EnsureMat("BuildingTwoTone", "Neuralis/BuildingTwoTone");
+            var water = EnsureMat("WaterLit", "Neuralis/WaterLit", normal: true);
+            var sky = EnsureMat("SkyGradient", "Neuralis/SkyGradient");
+            var cloud = EnsureMat("CloudPuff", "Neuralis/CloudPuff");
+            var unlitColor = EnsureMat("UnlitColor", "Unlit/Color");
+            var unlitTex = EnsureMat("UnlitTexture", "Unlit/Texture");
+            var skyProc = EnsureMat("SkyboxProcedural", "Skybox/Procedural");
+
+            const string catPath = "Assets/Resources/ShaderCatalog.asset";
+            var cat = AssetDatabase.LoadAssetAtPath<ShaderCatalog>(catPath);
+            if (cat == null)
+            {
+                cat = ScriptableObject.CreateInstance<ShaderCatalog>();
+                AssetDatabase.CreateAsset(cat, catPath);
+            }
+            cat.urpLit = lit != null ? lit.shader : Shader.Find("Universal Render Pipeline/Lit");
+            cat.urpUnlit = unlit != null ? unlit.shader : Shader.Find("Universal Render Pipeline/Unlit");
+            cat.buildingTwoTone = twoTone != null ? twoTone.shader : Shader.Find("Neuralis/BuildingTwoTone");
+            cat.waterLit = water != null ? water.shader : Shader.Find("Neuralis/WaterLit");
+            cat.skyGradient = sky != null ? sky.shader : Shader.Find("Neuralis/SkyGradient");
+            cat.cloudPuff = cloud != null ? cloud.shader : Shader.Find("Neuralis/CloudPuff");
+            cat.unlitColor = unlitColor != null ? unlitColor.shader : Shader.Find("Unlit/Color");
+            cat.unlitTexture = unlitTex != null ? unlitTex.shader : Shader.Find("Unlit/Texture");
+            cat.skyboxProcedural = skyProc != null ? skyProc.shader : Shader.Find("Skybox/Procedural");
+            EditorUtility.SetDirty(cat);
+
+            const string svcPath = "Assets/Resources/NeuralisShaders.shadervariants";
+            var svc = AssetDatabase.LoadAssetAtPath<ShaderVariantCollection>(svcPath);
+            if (svc == null)
+            {
+                svc = new ShaderVariantCollection();
+                AssetDatabase.CreateAsset(svc, svcPath);
+            }
+            AddVariant(svc, cat.urpLit);
+            AddVariant(svc, cat.urpUnlit);
+            AddVariant(svc, cat.buildingTwoTone);
+            AddVariant(svc, cat.waterLit);
+            AddVariant(svc, cat.skyGradient);
+            AddVariant(svc, cat.cloudPuff);
+            AddVariant(svc, cat.unlitColor);
+            AddVariant(svc, cat.unlitTexture);
+            AddVariant(svc, cat.skyboxProcedural);
+            EditorUtility.SetDirty(svc);
+        }
+
+        static void AddVariant(ShaderVariantCollection svc, Shader shader)
+        {
+            if (shader == null || svc == null) return;
+            foreach (var pass in new[] { PassType.Normal, PassType.ForwardBase, PassType.ScriptableRenderPipeline, PassType.ScriptableRenderPipelineDefaultUnlit })
+            {
+                try
+                {
+                    svc.Add(new ShaderVariantCollection.ShaderVariant(shader, pass));
+                }
+                catch
+                {
+                    // Variant/pass not valid for this shader on this pipeline.
+                }
+            }
         }
 
         static UniversalRendererData EnsureRenderer()

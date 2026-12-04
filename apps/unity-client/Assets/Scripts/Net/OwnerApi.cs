@@ -103,6 +103,7 @@ namespace Neuralis
     [Serializable]
     public class MessagesResponse
     {
+        public ChatConversation conversation;
         public ChatMessageDto[] messages;
     }
 

@@ -21,16 +21,22 @@ namespace Neuralis
             skyCamera = cam;
         }
 
-        public void Apply(float timeOfDayMinutes)
+        public void Apply(float timeOfDayMinutes, float sunriseMinutes = -1f, float sunsetMinutes = -1f)
         {
             var wrapped = ((timeOfDayMinutes % 1440f) + 1440f) % 1440f;
             var h = wrapped / 60f;
-            var dayFactor = Mathf.Clamp01(Mathf.Sin(((h - 5.5f) / 13.5f) * Mathf.PI));
-            var night = h < 6f || h >= 20f;
+            var rise = sunriseMinutes > 0f ? sunriseMinutes : Solar.Sunrise(32.1f, 34.96f);
+            var set = sunsetMinutes > 0f ? sunsetMinutes : Solar.Sunset(32.1f, 34.96f);
+            var night = wrapped < rise - 40f || wrapped >= set + 40f;
+            var dawn = wrapped >= rise - 40f && wrapped < rise + 20f;
+            var dusk = wrapped >= set - 20f && wrapped < set + 40f;
+            var span = Mathf.Max(60f, set - rise);
+            var u = Mathf.Clamp01((wrapped - rise) / span);
+            var dayFactor = night ? 0f : Mathf.Clamp01(Mathf.Sin(u * Mathf.PI));
 
-            Phase = h < 5f ? "Night" : h < 7f ? "Dawn" : h < 12f ? "Morning" : h < 17f ? "Afternoon" : h < 20f ? "Dusk" : "Night";
+            Phase = night ? "Night" : dawn ? "Dawn" : dusk ? "Dusk" : h < 12f ? "Morning" : "Afternoon";
 
-            var sky = SkyColor(h);
+            var sky = SkyColorAt(wrapped, rise, set);
             if (skyCamera != null && skyCamera.clearFlags == CameraClearFlags.SolidColor)
                 skyCamera.backgroundColor = sky;
             RenderSettings.ambientMode = AmbientMode.Trilight;
@@ -87,15 +93,18 @@ namespace Neuralis
 
             if (sun != null)
             {
-                sun.intensity = night ? 0f : 1.7f;
-                sun.color = night ? Color.black : new Color(1f, 0.93f, 0.82f);
+                sun.intensity = Mathf.Lerp(0f, 1.7f, dayFactor);
+                sun.color = Color.Lerp(new Color(1f, 0.55f, 0.32f), new Color(1f, 0.93f, 0.82f), dayFactor);
                 sun.shadows = LightShadows.Soft;
-                sun.shadowStrength = night ? 0f : 0.78f;
+                sun.shadowStrength = Mathf.Lerp(0f, 0.78f, dayFactor);
                 sun.shadowBias = 0.02f;
                 sun.shadowNormalBias = 0.12f;
-                // Cinematic low sun from camera-right so plaza shadows run long across the cobble.
-                sun.transform.position = new Vector3(68f, 40f, 14f);
-                sun.transform.LookAt(new Vector3(38f, 0.4f, 42f));
+                var elev = dayFactor * 58f + 8f;
+                var az = Mathf.Lerp(80f, 260f, u);
+                var rad = 70f;
+                var look = new Vector3(38f, 0.4f, 42f);
+                sun.transform.position = look + Quaternion.Euler(0f, az, 0f) * new Vector3(0f, Mathf.Sin(elev * Mathf.Deg2Rad) * rad, -Mathf.Cos(elev * Mathf.Deg2Rad) * rad);
+                sun.transform.LookAt(look);
             }
 
             if (moon != null)
@@ -109,19 +118,19 @@ namespace Neuralis
             }
         }
 
-        static Color SkyColor(float h)
+        static Color SkyColorAt(float minutes, float rise, float set)
         {
-            var night = new Color(0.11f, 0.16f, 0.29f);
-            var dawn = new Color(0.94f, 0.71f, 0.54f);
-            var day = new Color(0.42f, 0.68f, 0.92f);
-            var dusk = new Color(0.91f, 0.66f, 0.47f);
-            if (h < 5f) return night;
-            if (h < 7f) return Color.Lerp(night, dawn, (h - 5f) / 2f);
-            if (h < 8f) return Color.Lerp(dawn, day, h - 7f);
-            if (h < 17f) return day;
-            if (h < 19f) return Color.Lerp(day, dusk, (h - 17f) / 2f);
-            if (h < 21f) return Color.Lerp(dusk, night, (h - 19f) / 2f);
-            return night;
+            var nightC = new Color(0.11f, 0.16f, 0.29f);
+            var dawnC = new Color(0.94f, 0.71f, 0.54f);
+            var dayC = new Color(0.42f, 0.68f, 0.92f);
+            var duskC = new Color(0.91f, 0.66f, 0.47f);
+            if (minutes < rise - 40f) return nightC;
+            if (minutes < rise) return Color.Lerp(nightC, dawnC, (minutes - (rise - 40f)) / 40f);
+            if (minutes < rise + 20f) return Color.Lerp(dawnC, dayC, (minutes - rise) / 20f);
+            if (minutes < set - 20f) return dayC;
+            if (minutes < set) return Color.Lerp(dayC, duskC, (minutes - (set - 20f)) / 20f);
+            if (minutes < set + 40f) return Color.Lerp(duskC, nightC, (minutes - set) / 40f);
+            return nightC;
         }
     }
 }
