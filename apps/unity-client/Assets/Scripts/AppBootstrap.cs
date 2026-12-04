@@ -60,7 +60,7 @@ namespace Neuralis
             if (socket == null) socket = gameObject.AddComponent<TownSocket>();
 
             ApplySky();
-            if (FindFirstObjectByType<Volume>() == null) AddPostVolume();
+            AddPostVolume();
 
             var sun = GameObject.Find("Sun")?.GetComponent<Light>();
             if (sun == null)
@@ -69,7 +69,7 @@ namespace Neuralis
                 sun = sunGo.AddComponent<Light>();
                 sun.type = LightType.Directional;
                 sun.shadows = LightShadows.Soft;
-                sun.shadowStrength = 0.78f;
+                sun.shadowStrength = 0.92f;
                 sun.shadowBias = 0.04f;
                 sun.shadowNormalBias = 0.4f;
             }
@@ -135,10 +135,10 @@ namespace Neuralis
             var sky = new Material(skyShader);
             sky.SetFloat("_SunSize", 0.04f);
             sky.SetFloat("_SunSizeConvergence", 5f);
-            sky.SetFloat("_AtmosphereThickness", 0.48f);
-            sky.SetColor("_SkyTint", new Color(0.2f, 0.42f, 0.95f));
-            sky.SetColor("_GroundColor", new Color(0.42f, 0.5f, 0.36f));
-            sky.SetFloat("_Exposure", 1.38f);
+            sky.SetFloat("_AtmosphereThickness", 0.16f);
+            sky.SetColor("_SkyTint", new Color(0.42f, 0.62f, 0.95f));
+            sky.SetColor("_GroundColor", new Color(0.45f, 0.5f, 0.42f));
+            sky.SetFloat("_Exposure", 1.35f);
             RenderSettings.skybox = sky;
             RenderSettings.sun = GameObject.Find("Sun")?.GetComponent<Light>();
         }
@@ -148,24 +148,24 @@ namespace Neuralis
             var go = new GameObject("PostVolume");
             var volume = go.AddComponent<Volume>();
             volume.isGlobal = true;
-            volume.priority = 10f;
+            volume.priority = 20f;
             var profile = ScriptableObject.CreateInstance<VolumeProfile>();
             var bloom = profile.Add<Bloom>(true);
-            bloom.intensity.Override(0.22f);
-            bloom.threshold.Override(1.05f);
-            bloom.scatter.Override(0.7f);
+            bloom.intensity.Override(0.12f);
+            bloom.threshold.Override(1.25f);
+            bloom.scatter.Override(0.55f);
             var tone = profile.Add<Tonemapping>(true);
             tone.mode.Override(TonemappingMode.ACES);
             var color = profile.Add<ColorAdjustments>(true);
-            color.saturation.Override(26f);
-            color.contrast.Override(10f);
-            color.postExposure.Override(0.12f);
-            color.colorFilter.Override(new Color(1f, 0.97f, 0.92f));
+            color.saturation.Override(16f);
+            color.contrast.Override(18f);
+            color.postExposure.Override(-0.28f);
+            color.colorFilter.Override(new Color(1f, 0.96f, 0.9f));
             var wb = profile.Add<WhiteBalance>(true);
-            wb.temperature.Override(10f);
-            wb.tint.Override(3f);
+            wb.temperature.Override(2f);
+            wb.tint.Override(2f);
             var vig = profile.Add<Vignette>(true);
-            vig.intensity.Override(0.08f);
+            vig.intensity.Override(0.12f);
             volume.sharedProfile = profile;
         }
     }

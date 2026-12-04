@@ -15,7 +15,7 @@ namespace Neuralis
         [SerializeField] float azimuthDeg = 45f;
         [SerializeField] float distance = 84f;
         [SerializeField] float fov = 32f;
-        [SerializeField] float minDistance = 10f;
+        [SerializeField] float minDistance = 8f;
         [SerializeField] float maxDistance = 130f;
         [SerializeField] float rotateSpeed = 4.5f;
 

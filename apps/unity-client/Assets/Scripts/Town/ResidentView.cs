@@ -77,7 +77,7 @@ namespace Neuralis
             _wired = true;
             if (characterPrefabs != null && characterPrefabs.Length > 0) return;
             var list = new List<GameObject>();
-            foreach (var name in new[] { "Mage", "Rogue", "Barbarian", "Rogue_Hooded" })
+            foreach (var name in new[] { "Mage" })
             {
                 var go = VendorLoader.Model(name + ".glb") ?? VendorLoader.Model(name);
                 if (go != null) list.Add(go);
@@ -90,11 +90,13 @@ namespace Neuralis
             GameObject go;
             var prefab = PickPrefab(r.id);
             var color = TownCoords.ParseHex(r.color, Color.magenta);
-            if (prefab != null)
+            var useHero = prefab != null && Mathf.Abs(r.id.GetHashCode()) % 2 == 0;
+            if (useHero)
             {
                 go = Instantiate(prefab, TownCoords.ResidentWorld(r.position), Quaternion.identity, _root);
                 go.transform.localScale = Vector3.one * residentScale;
                 VillageLook.EnableShadows(go);
+                StripWeapons(go);
                 var anim = go.GetComponentInChildren<Animator>();
                 if (anim != null)
                 {
@@ -135,6 +137,20 @@ namespace Neuralis
                 walk = go.GetComponent<WalkCycle>(),
                 animator = go.GetComponentInChildren<Animator>(),
             };
+        }
+
+        static void StripWeapons(GameObject go)
+        {
+            foreach (var t in go.GetComponentsInChildren<Transform>(true))
+            {
+                if (t == go.transform) continue;
+                var n = t.name.ToLowerInvariant();
+                if (n.Contains("sword") || n.Contains("bow") || n.Contains("crossbow") || n.Contains("axe")
+                    || n.Contains("shield") || n.Contains("weapon") || n.Contains("quiver") || n.Contains("arrow")
+                    || n.Contains("dagger") || n.Contains("spear") || n.Contains("hammer") || n.Contains("staff")
+                    || n.Contains("mace") || n.Contains("wand"))
+                    t.gameObject.SetActive(false);
+            }
         }
 
         static bool HasState(Animator anim, string name)

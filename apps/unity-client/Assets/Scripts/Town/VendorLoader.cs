@@ -45,9 +45,14 @@ namespace Neuralis
             var go = Object.Instantiate(prefab, pos, rot, parent);
             go.name = name;
             go.transform.localScale = Vector3.one * scale;
+            EnableShadowsAndStripHex(go);
+            return go;
+        }
+
+        public static void EnableShadowsAndStripHex(GameObject go)
+        {
             VillageLook.EnableShadows(go);
             StripHexTile(go);
-            return go;
         }
 
         static void StripHexTile(GameObject go)

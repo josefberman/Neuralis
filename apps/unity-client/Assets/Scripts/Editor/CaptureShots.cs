@@ -60,19 +60,21 @@ namespace Neuralis.Editor
 
             app.Clock.Apply(10 * 60f);
             app.Town.SetNightWindows(false);
-            // Street toward the south gate, fountain left — matches the reference camera.
-            iso.SetView(new Vector3(38f, 0f, 46.5f), -78f * Mathf.Deg2Rad, 21f, 11.5f);
+            iso.SetView(new Vector3(38f, 0f, 46.5f), -78f * Mathf.Deg2Rad, 24f, 14f);
             Write(iso, Path.Combine(dir, "day-overview.png"));
+
+            iso.SetView(new Vector3(38f, 0f, 46f), -72f * Mathf.Deg2Rad, 17.5f, 8.8f);
+            Write(iso, Path.Combine(dir, "street-toward-gate.png"));
 
             iso.SetView(new Vector3(38f, 0f, 38.2f), -32f * Mathf.Deg2Rad, 12.5f, 12.5f);
             Write(iso, Path.Combine(dir, "closeup-fountain.png"));
 
-            iso.SetView(new Vector3(45.2f, 0f, 45.8f), 155f * Mathf.Deg2Rad, 12.5f, 11.5f);
+            iso.SetView(new Vector3(42f, 0f, 42.5f), -38f * Mathf.Deg2Rad, 13.5f, 11f);
             Write(iso, Path.Combine(dir, "closeup-houses.png"));
 
             app.Clock.Apply(21 * 60f + 20f);
             app.Town.SetNightWindows(true);
-            iso.SetView(new Vector3(38f, 0f, 46.5f), -78f * Mathf.Deg2Rad, 21f, 11.5f);
+            iso.SetView(new Vector3(38f, 0f, 46f), -72f * Mathf.Deg2Rad, 17.5f, 8.8f);
             Write(iso, Path.Combine(dir, "night.png"));
 
             Debug.Log("CaptureShots wrote " + dir);

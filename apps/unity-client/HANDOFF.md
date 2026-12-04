@@ -20,23 +20,31 @@ bash apps/unity-client/scripts/capture-shots.sh
 Shots land in `apps/unity-client/Shots/` and `/opt/cursor/artifacts/`:
 
 - `day-overview.png`
+- `street-toward-gate.png` (reference-style low angle)
 - `closeup-fountain.png`
 - `closeup-houses.png`
 - `night.png`
 
+Do **not** commit `Assets/Vendor/` (CC0 meshes, local import only) or `Temp/`.
+
 ## What is in this branch
 
-- URP 17 (`PC_RPAsset` / `PC_Renderer`): SSAO, bloom, ACES, soft shadows.
-- StylizedKit village from the live 19×19 snapshot: gabled coral/teal roofs, tan plaster, cream cobble, 2-tier fountain + cube tree, teal benches/lamps, cart, stepped gate, rounded trees, street fillers toward the south gate.
-- KayKit adventurers as residents (~1/3 storey). Input System 1.15.0 (1.12.0 failed `ReservedCFE`).
-- Iso RTS camera, day/night, HUD hidden in capture, `/ws` client. Three.js client kept.
+- URP 17 (`PC_RPAsset` / `PC_Renderer`): SSAO, bloom, ACES, 4-cascade shadows.
+- KayKit hex homes with `Neuralis/BuildingTwoTone` (coral/teal roofs, peach walls, arched windows, chimneys).
+- Procedural round-arch plaster gate + crenellated towers at tile 9,15.
+- Two-tier fountain with turquoise water on top of the basin (solid rims used to hide it), cube-splash tree inside.
+- Flagstone cobble (albedo + normal + AO), cinematic low sun, cool fill, street fillers.
+- Pack props: wagon with round wheels, barrels, flower beds, banners. Unlit horizon clouds.
+- Residents: Mage (weapons stripped) mixed with blocky humanoids. Night: lamp pools + per-house window point lights.
+- Capture cameras: RTS overview + street-toward-gate.
 
 ## Remaining visual gaps vs the reference
 
-- Gate is a stepped-box arch with side towers, not a smooth round plaster tunnel.
-- Clouds rarely read against the procedural sky; horizon still a bit hazy.
-- Cobble is pale and low-noise, not a visible stone pattern.
-- Facades are boxes + gables + windows, denser than the first placeholders but simpler than the reference kit (dormers, stone window frames, packed 2-storey street).
-- KayKit dungeon heroes, not village NPCs; a few idle poses still look off.
-- Night cobble goes purple-gray and windows glow only weakly; lamp pools are faint.
-- Cube-tree voxels are larger/sparser than the reference splash.
+- Cobble reads sandy-beige, not the reference's pale cream-white plaza; stones are a regular plus pattern, not large irregular flagstones.
+- Day sky is still a dark procedural navy; clouds read in the street/night shots, not the overview.
+- Gate opening is a true arch mesh but still reads boxy from the street; towers are simple crenellated boxes, not packed castle modules.
+- Water is flat unlit turquoise, no specular shine / depth.
+- KayKit hex houses are the right *family* (gables, arches, chimneys) but not a dense plaster street wall with dormers, corbels, and stone bases.
+- Cube-tree voxels are chunkier than the reference splash.
+- Residents: blocky humanoids + one Mage; not Quaternius villagers with idle/walk. Mage can still show a held mesh.
+- Night window *emission* on KayKit glass is weak (point-light pools do the work); sky is deep blue at the horizon, near-black at the zenith.

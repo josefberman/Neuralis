@@ -74,36 +74,49 @@ namespace Neuralis
 
         public void SetNightWindows(bool night)
         {
+            if (_root == null) return;
             var glow = night ? VillageLook.WindowNight : VillageLook.WindowGlass;
-            foreach (var kv in _places)
+            foreach (var r in _root.GetComponentsInChildren<Renderer>())
             {
-                foreach (var r in kv.Value.GetComponentsInChildren<Renderer>())
+                var n = r.name.ToLowerInvariant();
+                if (!(n.Contains("glass") || n.Contains("window") || n.Contains("head"))) continue;
+                r.material.color = glow;
+                if (r.material.HasProperty("_BaseColor")) r.material.SetColor("_BaseColor", glow);
+                if (r.material.HasProperty("_EmissionColor"))
                 {
-                    if (!r.name.Contains("Glass")) continue;
-                    r.material.color = glow;
-                    if (r.material.HasProperty("_BaseColor")) r.material.SetColor("_BaseColor", glow);
-                    if (r.material.HasProperty("_EmissionColor"))
-                    {
-                        r.material.SetColor("_EmissionColor", night ? glow * 6.5f : Color.black);
-                        r.material.globalIlluminationFlags = night
-                            ? MaterialGlobalIlluminationFlags.RealtimeEmissive
-                            : MaterialGlobalIlluminationFlags.EmissiveIsBlack;
-                        if (night) r.material.EnableKeyword("_EMISSION");
-                        else r.material.DisableKeyword("_EMISSION");
-                    }
+                    r.material.SetColor("_EmissionColor", night ? glow * 8f : Color.black);
+                    r.material.globalIlluminationFlags = night
+                        ? MaterialGlobalIlluminationFlags.RealtimeEmissive
+                        : MaterialGlobalIlluminationFlags.EmissiveIsBlack;
+                    if (night) r.material.EnableKeyword("_EMISSION");
+                    else r.material.DisableKeyword("_EMISSION");
                 }
-            }
-            if (_cobbleMat != null)
-            {
-                var c = night ? new Color(0.28f, 0.3f, 0.4f) : VillageLook.Cream;
-                _cobbleMat.color = c;
-                _cobbleMat.SetColor("_BaseColor", c);
             }
             foreach (var l in _lamps)
             {
-                l.intensity = night ? 9.5f : 0f;
-                l.range = night ? 18f : 8f;
-                l.shadows = LightShadows.None;
+                l.intensity = night ? 14f : 0f;
+                l.range = night ? 14f : 8f;
+                l.color = new Color(1f, 0.72f, 0.38f);
+                l.shadows = LightShadows.Soft;
+            }
+            foreach (var place in _places.Values)
+            {
+                if (place == null) continue;
+                var lamp = place.Find("WindowGlow");
+                Light light;
+                if (lamp == null)
+                {
+                    var go = new GameObject("WindowGlow");
+                    go.transform.SetParent(place, false);
+                    go.transform.localPosition = new Vector3(0f, 1.55f, 0.9f);
+                    light = go.AddComponent<Light>();
+                    light.type = LightType.Point;
+                    light.range = 7f;
+                    light.shadows = LightShadows.None;
+                }
+                else light = lamp.GetComponent<Light>();
+                light.color = new Color(1f, 0.72f, 0.32f);
+                light.intensity = night ? 5.2f : 0f;
             }
         }
 
@@ -128,12 +141,8 @@ namespace Neuralis
             var ground = new GameObject("Ground").transform;
             ground.SetParent(_root, false);
 
-            _grassMat = VillageLook.Lit(VillageLook.GrassA, 0.08f);
-            var cobble = VillageLook.Lit(VillageLook.Cream, 0.12f);
-            cobble.mainTexture = VillageLook.CreamCobble(128);
-            cobble.SetTexture("_BaseMap", cobble.mainTexture);
-            cobble.mainTextureScale = new Vector2(12f, 12f);
-            _cobbleMat = cobble;
+            _grassMat = VillageLook.Flat(VillageLook.GrassA);
+            _cobbleMat = VillageLook.CobbleMat();
 
             var gw = map.width * TownCoords.TileSize;
             var gh = map.height * TownCoords.TileSize;
@@ -192,35 +201,29 @@ namespace Neuralis
             _lamps.Add(lampC.GetComponent<Light>());
             _lamps.Add(lampD.GetComponent<Light>());
 
-            StylizedKit.BannerPole(_root, plaza + new Vector3(6.4f, 0f, 5.5f));
-            StylizedKit.BannerPole(_root, plaza + new Vector3(-5.8f, 0f, 10.2f));
-            StylizedKit.Cart(_root, plaza + new Vector3(7.6f, 0f, -1.8f), Quaternion.Euler(0f, 55f, 0f));
+            if (PackKit.Banner(_root, plaza + new Vector3(6.4f, 0f, 5.5f)) == null)
+                StylizedKit.BannerPole(_root, plaza + new Vector3(6.4f, 0f, 5.5f));
+            if (PackKit.Banner(_root, plaza + new Vector3(-5.8f, 0f, 10.2f)) == null)
+                StylizedKit.BannerPole(_root, plaza + new Vector3(-5.8f, 0f, 10.2f));
+            StylizedKit.Cart(_root, plaza + new Vector3(7.8f, 0f, -2.2f), Quaternion.Euler(0f, 40f, 0f));
             StylizedKit.FlowerPatch(_root, plaza + new Vector3(-6.8f, 0f, 2.4f));
             StylizedKit.FlowerPatch(_root, plaza + new Vector3(4.8f, 0f, -5.2f));
             StylizedKit.FlowerPatch(_root, plaza + new Vector3(5.4f, 0f, 8.6f));
+            StylizedKit.FlowerPatch(_root, plaza + new Vector3(-5.2f, 0f, 8.0f));
             DressStreetFillers();
 
-            if (barrelPrefab != null)
-            {
-                VendorLoader.Instantiate(barrelPrefab, plaza + new Vector3(7.2f, 0f, 0.4f), Quaternion.identity, _root, 1.4f, "Barrel");
-            }
+            if (PackKit.Barrel(_root, plaza + new Vector3(7.4f, 0f, -1.2f)) == null && barrelPrefab != null)
+                VendorLoader.Instantiate(barrelPrefab, plaza + new Vector3(7.4f, 0f, -1.2f), Quaternion.identity, _root, 1.2f, "Barrel");
+            PackKit.Barrel(_root, plaza + new Vector3(8.1f, 0f, -0.6f));
 
             var gatePos = TownCoords.TileWorld(9, 15);
             StylizedKit.GateArch(_root, gatePos, Quaternion.identity);
 
-            var cloud = VendorLoader.Model("cloud_big") ?? VendorLoader.Model("cloud_small");
-            if (cloud != null)
-            {
-                VendorLoader.Instantiate(cloud, new Vector3(22f, 14f, 72f), Quaternion.identity, _root, 3.4f, "CloudA");
-                VendorLoader.Instantiate(cloud, new Vector3(52f, 16f, 78f), Quaternion.Euler(0f, 40f, 0f), _root, 2.6f, "CloudB");
-            }
-            else
-            {
-                StylizedKit.Cloud(_root, new Vector3(24f, 11f, 68f), 4.2f);
-                StylizedKit.Cloud(_root, new Vector3(48f, 13f, 74f), 3.4f);
-                StylizedKit.Cloud(_root, new Vector3(10f, 10f, 55f), 2.8f);
-                StylizedKit.Cloud(_root, new Vector3(38f, 14f, 82f), 3.8f);
-            }
+            StylizedKit.Cloud(_root, new Vector3(22f, 16f, 92f), 9.5f);
+            StylizedKit.Cloud(_root, new Vector3(48f, 18f, 98f), 8.0f);
+            StylizedKit.Cloud(_root, new Vector3(8f, 14f, 86f), 7.2f);
+            StylizedKit.Cloud(_root, new Vector3(62f, 17f, 88f), 6.5f);
+            StylizedKit.Cloud(_root, new Vector3(36f, 20f, 104f), 10.0f);
         }
 
         void DressStreetFillers()
@@ -270,7 +273,7 @@ namespace Neuralis
         {
             return place.kind switch
             {
-                "town_hall" => StylizedKit.TownHall(_root, pos, rot),
+                "town_hall" => StylizedKit.House(_root, pos, rot, VillageLook.WallTan, VillageLook.RoofCoral, place.id),
                 "library" => StylizedKit.Library(_root, pos, rot),
                 "cafe" => StylizedKit.Cafe(_root, pos, rot),
                 "workshop" => StylizedKit.Workshop(_root, pos, rot),

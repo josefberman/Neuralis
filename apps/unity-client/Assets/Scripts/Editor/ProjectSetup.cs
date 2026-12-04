@@ -33,10 +33,16 @@ namespace Neuralis.Editor
                 {
                     GraphicsSettings.defaultRenderPipeline = urp;
                     QualitySettings.renderPipeline = urp;
+                    var so = new SerializedObject(urp);
+                    Set(so, "m_ShadowDistance", 120f);
+                    Set(so, "m_ShadowCascadeCount", 4);
+                    Set(so, "m_SoftShadowsSupported", true);
+                    Set(so, "m_MainLightShadowmapResolution", 4096);
+                    so.ApplyModifiedPropertiesWithoutUndo();
                 }
                 QualitySettings.shadows = UnityEngine.ShadowQuality.All;
                 QualitySettings.shadowResolution = UnityEngine.ShadowResolution.VeryHigh;
-                QualitySettings.shadowDistance = 90f;
+                QualitySettings.shadowDistance = 120f;
                 QualitySettings.antiAliasing = 4;
                 EnableBothInputBackends();
                 AddSsao(renderer);
